@@ -37,13 +37,29 @@ describe('Database migrations (integration)', () => {
       ),
       dataSource.query(`DROP TABLE IF EXISTS "migrations" CASCADE`),
     ]);
+
+    // Enum types survive DROP TABLE; without dropping them the migrations fail
+    // with "type ... already exists" whenever the shared DB was migrated before.
+    const enumTypes = await dataSource.query<{ typname: string }[]>(
+      `SELECT t.typname FROM pg_type t
+       JOIN pg_namespace n ON n.oid = t.typnamespace
+       WHERE n.nspname = 'public' AND t.typtype = 'e'`,
+    );
+    for (const { typname } of enumTypes) {
+      await dataSource.query(`DROP TYPE IF EXISTS "${typname}" CASCADE`);
+    }
   });
 
   afterAll(async () => {
     // The second test undoes the last migration, leaving token tables missing.
     // Re-apply so the shared DB is fully migrated when subsequent suites run.
-    await dataSource.runMigrations();
-    await dataSource.destroy();
+    // `finally` guarantees the connection closes even if re-applying fails,
+    // otherwise the open pool keeps Jest from exiting.
+    try {
+      await dataSource.runMigrations();
+    } finally {
+      await dataSource.destroy();
+    }
   });
 
   it('should apply all migrations and create all four tables', async () => {
