@@ -93,7 +93,7 @@ docker compose exec nestjs-api npm run test:e2e
 
 Parallel execution causes FK violations, deadlocks, and cross-suite contamination because suites truncate or seed shared tables concurrently. Do not remove `maxWorkers: 1` or override it with `--maxWorkers`/`-w` > 1.
 
-Suites that reset schema state (e.g., `migrations.integration-spec.ts`) must leave the DB re-runnable: drop enum types along with tables (they survive `DROP TABLE`) and close the `DataSource` in a `finally` so a failure cannot leave an open pool that keeps Jest from exiting.
+Suites that reset schema state (e.g., `migrations.integration-spec.ts`) must leave the DB re-runnable: drop the enum types owned by the tables they reset (they survive `DROP TABLE`), by name and without `CASCADE` — never every enum in the schema, since `DROP TYPE ... CASCADE` silently removes the columns of other tables that use the type — and close the `DataSource` in a `finally` so a failure cannot leave an open pool that keeps Jest from exiting.
 
 During active development, run only the tests related to the file being changed (`npm test -- path/to/file.spec.ts`). Before declaring a task done, run the full suite — see the global `CLAUDE.md` → "Definition of Done (Technical)".
 
