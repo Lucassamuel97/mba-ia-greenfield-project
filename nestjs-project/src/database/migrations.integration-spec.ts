@@ -14,6 +14,9 @@ const MANAGED_TABLES = [
   'verification_tokens',
 ];
 
+// Enum types created by the migrations for MANAGED_TABLES. Keep both in sync.
+const MANAGED_ENUM_TYPES = ['verification_tokens_type_enum'];
+
 describe('Database migrations (integration)', () => {
   let dataSource: DataSource;
 
@@ -40,13 +43,11 @@ describe('Database migrations (integration)', () => {
 
     // Enum types survive DROP TABLE; without dropping them the migrations fail
     // with "type ... already exists" whenever the shared DB was migrated before.
-    const enumTypes = await dataSource.query<{ typname: string }[]>(
-      `SELECT t.typname FROM pg_type t
-       JOIN pg_namespace n ON n.oid = t.typnamespace
-       WHERE n.nspname = 'public' AND t.typtype = 'e'`,
-    );
-    for (const { typname } of enumTypes) {
-      await dataSource.query(`DROP TYPE IF EXISTS "${typname}" CASCADE`);
+    // Only the types owned by MANAGED_TABLES are dropped, and without CASCADE:
+    // CASCADE would silently remove the column of any other table that still
+    // uses the type, while a plain DROP TYPE fails loudly instead.
+    for (const enumType of MANAGED_ENUM_TYPES) {
+      await dataSource.query(`DROP TYPE IF EXISTS "${enumType}"`);
     }
   });
 
