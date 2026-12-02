@@ -1,7 +1,7 @@
 ---
 scope_type: phase
 related_phases: [3]
-status: pending
+status: decided
 date: 2026-11-30
 scope_description: "Backend foundation for video upload and processing: local S3-compatible storage server and client, bucket/key layout, presigned-URL endpoint topology under Docker, resumable upload protocol for files up to 10GB, upload limits, queue technology, worker topology, processing trigger and failure policy, video status model, FFmpeg/ffprobe integration, thumbnail policy, unique video URL identifier, streaming/download delivery and access policy, and the test strategy for the new infrastructure."
 ---
@@ -52,7 +52,7 @@ _Subprojects in scope:_
 
 **Recommendation:** **Option A (MinIO through the Chainguard image)** — it keeps the documented architecture and the phase brief intact, and the unmaintained-upstream risk is confined to a development-only dependency because production uses real S3. Pin the image by digest. All code talks plain S3 API (TD-02), so Option B remains a drop-in swap if the Chainguard image stops being free. Garage and SeaweedFS are also published actively but were not evaluated in depth: neither is named by the project docs nor offers an advantage here over Option B.
 
-**Decision:** _[pending]_
+**Decision:** A (MinIO through the Chainguard image)
 
 ---
 
@@ -78,7 +78,8 @@ _Subprojects in scope:_
 
 **Recommendation:** **Option A (AWS SDK v3)** — presigned multipart is a first-class, documented flow, and the same code runs unchanged against AWS S3. The checksum default is a one-line client setting.
 
-**Decision:** _[pending]_
+**Decision:** A (AWS SDK v3)
+**Libraries:** @aws-sdk/client-s3, @aws-sdk/s3-request-presigner
 
 ---
 
@@ -109,7 +110,7 @@ _Subprojects in scope:_
 
 **Recommendation:** **Option B (two buckets by access profile)** — it matches the plan's own split ("vídeos e thumbnails") and avoids signing a URL per thumbnail in the listing phases. Option A is the stricter choice if no object may ever be public.
 
-**Decision:** _[pending]_
+**Decision:** B (two buckets by access profile)
 
 ---
 
@@ -135,7 +136,7 @@ _Subprojects in scope:_
 
 **Recommendation:** **Option A (dual endpoint configuration)** — it needs no host setup and matches how production separates internal and public storage addresses. The storage service must be the single place that picks the signing client.
 
-**Decision:** _[pending]_
+**Decision:** A (dual endpoint configuration)
 
 ---
 
@@ -169,7 +170,11 @@ _Subprojects in scope:_
 
 **Recommendation:** **Option A (S3 multipart with presigned part URLs)** — it is the only option where video bytes touch neither NestJS nor the BFF, it adds no service, and it follows the diagram's direct frontend-to-storage path. The cost is a custom client-side transfer loop. Abandoned uploads are handled by the abort endpoint plus an `AbortIncompleteMultipartUpload` lifecycle rule on the bucket.
 
-**Decision:** _[pending]_
+**Decision:** A (S3 multipart with presigned part URLs)
+
+**Revisions:**
+- 2026-12-01 — Draft contents at creation fixed: `POST /videos` stores the original filename and a title seeded from it (extension removed); description, category, visibility and custom thumbnail stay with Fase 04, which also adds title editing. Rationale: resolves AMB-1 of the Phase 03 validation (the fields of the pre-registered draft were unspecified).
+- 2026-12-01 — Abandoned-upload lifecycle fixed: the abort endpoint cancels the multipart upload and deletes the draft row; uploads abandoned without an abort lose their parts through the `AbortIncompleteMultipartUpload` lifecycle rule and their draft rows stay, with no scheduled cleanup in Phase 03. Rationale: resolves AMB-2 of the Phase 03 validation (the fate of the draft row was unspecified).
 
 ---
 
@@ -200,7 +205,7 @@ _Subprojects in scope:_
 
 **Recommendation:** **Option A (declare, then verify on completion)** — it enforces the limit for real and leaves media validation to the one component that can do it properly. Proposed values, to be confirmed in planning: 10 GiB maximum, a fixed part size chosen by the API (64 MiB gives 160 parts at the maximum), and a content-type allowlist. Because TD-16 serves the original file, the allowlist decides which uploads can actually be played in a browser.
 
-**Decision:** _[pending]_
+**Decision:** A (declare, then verify on completion)
 
 ---
 
@@ -236,7 +241,8 @@ _Subprojects in scope:_
 
 **Recommendation:** **Option A (BullMQ on Redis)** — the phase needs job semantics (retry, backoff, deduplication, stall recovery) rather than message routing, and BullMQ provides them with first-class NestJS integration that the project's skills already document. The cost is one more Compose service. Option B is the alternative if avoiding Redis matters more than maturity; the application code would be the same.
 
-**Decision:** _[pending]_
+**Decision:** A (BullMQ on Redis)
+**Libraries:** bullmq, @nestjs/bullmq
 
 ---
 
@@ -267,7 +273,7 @@ _Subprojects in scope:_
 
 **Recommendation:** **Option A (second entrypoint in the same project)** — the worker needs the same entities, configuration and storage code as the API, and a separate process and container still satisfy the diagram. One shared development image with FFmpeg also lets the worker's tests run inside `nestjs-api`, where `nestjs-project/CLAUDE.md` requires all tests to run.
 
-**Decision:** _[pending]_
+**Decision:** A (second entrypoint in the same project)
 
 ---
 
@@ -298,7 +304,7 @@ _Subprojects in scope:_
 
 **Recommendation:** **Option A (enqueue from the completion use case, idempotently)** — the API already issues the completing call, and a deterministic job id makes retries safe. It accepts a narrow crash window in exchange for no new tables or services; Option B is the upgrade if that window proves real.
 
-**Decision:** _[pending]_
+**Decision:** A (enqueue from completion, idempotently)
 
 ---
 
@@ -329,7 +335,7 @@ _Subprojects in scope:_
 
 **Recommendation:** **Option A (one linear `status` enum)** — it is the smallest model and matches the cycle the acceptance criteria name. It gives up a clean editorial/pipeline separation; Option B is the better fit if Fase 04 is expected to need reprocessing of published videos.
 
-**Decision:** _[pending]_
+**Decision:** A (one linear `status` enum)
 
 ---
 
@@ -360,7 +366,7 @@ _Subprojects in scope:_
 
 **Recommendation:** **Option A (bounded retries with error classification)** — it protects the user from re-uploading because of a transient fault, using retry, backoff and unrecoverable-error features the queue already provides. A manual reprocess endpoint is left out as unrequested scope.
 
-**Decision:** _[pending]_
+**Decision:** A (bounded retries with error classification)
 
 ---
 
@@ -391,7 +397,10 @@ _Subprojects in scope:_
 
 **Recommendation:** **Option A (system binaries with `spawn`)** — the worker runs two fixed commands, so a wrapper library saves little, and the only popular one is unmaintained.
 
-**Decision:** _[pending]_
+**Decision:** A (system binaries with `spawn`)
+
+**Revisions:**
+- 2026-12-01 — Metadata set fixed: the worker persists duration, width, height, video codec, audio codec, container format, bitrate and frame rate from `ffprobe`, plus the real stored file size read from storage. Rationale: resolves AMB-3 of the Phase 03 validation ("metadados" was unspecified); codec and container tell whether a browser can play the untranscoded original.
 
 ---
 
@@ -422,7 +431,7 @@ _Subprojects in scope:_
 
 **Recommendation:** **Option A (remote read through a presigned URL)** — only metadata and one frame are needed, so downloading 10GB to read a few megabytes is the wrong default. Add the fallback only if tests show accepted formats failing over HTTP.
 
-**Decision:** _[pending]_
+**Decision:** A (remote read through a presigned URL)
 
 ---
 
@@ -453,7 +462,7 @@ _Subprojects in scope:_
 
 **Recommendation:** **Option B (relative position)** — it avoids the typical black first frame at the cost of one extra input, the duration the worker has already extracted.
 
-**Decision:** _[pending]_
+**Decision:** B (relative position)
 
 ---
 
@@ -484,7 +493,7 @@ _Subprojects in scope:_
 
 **Recommendation:** **Option A (random short identifier in its own unique column)**, generated with `node:crypto` — it is the only option that is both short and non-enumerable, and it adds no dependency.
 
-**Decision:** _[pending]_
+**Decision:** A (random short identifier, unique column)
 
 ---
 
@@ -518,7 +527,7 @@ _Subprojects in scope:_
 
 **Recommendation:** **Option A (presigned GET URLs served by storage)** — it satisfies "sem necessidade de download completo" with Range requests the storage server already implements, and reuses the same mechanism for download. The API returns the URL as JSON rather than redirecting, so the BFF decides how to hand it to the player. It gives up adaptive bitrate and format independence, which belong to a transcoding phase.
 
-**Decision:** _[pending]_
+**Decision:** A (presigned GET URLs served by storage)
 
 ---
 
@@ -544,7 +553,7 @@ _Subprojects in scope:_
 
 **Recommendation:** **Option A (owner only)** — with no publish flow yet, the owner is the only party with a legitimate reason to see a draft, and widening access later is non-breaking while narrowing it is not.
 
-**Decision:** _[pending]_
+**Decision:** A (owner only)
 
 ---
 
@@ -575,7 +584,7 @@ _Subprojects in scope:_
 
 **Recommendation:** **Option A (real Compose services)** — the behaviors this phase adds only exist on a real S3 server and a real queue. Choosing it supersedes the filesystem strategy in the testing guide; updating that guide is a separate task, not part of this phase's research.
 
-**Decision:** _[pending]_
+**Decision:** A (real Compose services)
 
 ---
 
@@ -583,21 +592,21 @@ _Subprojects in scope:_
 
 | ID | Scope | Decision | Recommendation | Choice |
 |----|-------|----------|---------------|--------|
-| TD-01 | Backend | Local S3-compatible storage server | A (MinIO through the Chainguard image) | _[pending]_ |
-| TD-02 | Backend | S3 client library | A (AWS SDK v3) | _[pending]_ |
-| TD-03 | Backend | Bucket and object-key layout | B (two buckets by access profile) | _[pending]_ |
-| TD-04 | Backend | Storage endpoint topology for presigned URLs | A (dual endpoint configuration) | _[pending]_ |
-| TD-05 | Cross-layer | Upload protocol for files up to 10GB | A (S3 multipart with presigned part URLs) | _[pending]_ |
-| TD-06 | Backend | Upload limits and validation policy | A (declare, then verify on completion) | _[pending]_ |
-| TD-07 | Backend | Queue technology | A (BullMQ on Redis) | _[pending]_ |
-| TD-08 | Backend | Worker runtime topology | A (second entrypoint in the same project) | _[pending]_ |
-| TD-09 | Backend | Processing trigger and enqueue consistency | A (enqueue from completion, idempotently) | _[pending]_ |
-| TD-10 | Backend | Video status model | A (one linear `status` enum) | _[pending]_ |
-| TD-11 | Backend | Processing failure and retry policy | A (bounded retries with error classification) | _[pending]_ |
-| TD-12 | Backend | FFmpeg and ffprobe integration | A (system binaries with `spawn`) | _[pending]_ |
-| TD-13 | Backend | Worker access to the source object | A (remote read through a presigned URL) | _[pending]_ |
-| TD-14 | Backend | Thumbnail frame selection | B (relative position) | _[pending]_ |
-| TD-15 | Backend | Unique video URL identifier | A (random short identifier, unique column) | _[pending]_ |
-| TD-16 | Cross-layer | Media delivery for streaming and download | A (presigned GET URLs served by storage) | _[pending]_ |
-| TD-17 | Backend | Access policy before publishing exists | A (owner only) | _[pending]_ |
-| TD-18 | Backend | Test strategy for storage, queue and FFmpeg | A (real Compose services) | _[pending]_ |
+| TD-01 | Backend | Local S3-compatible storage server | A (MinIO through the Chainguard image) | **A** |
+| TD-02 | Backend | S3 client library | A (AWS SDK v3) | **A** |
+| TD-03 | Backend | Bucket and object-key layout | B (two buckets by access profile) | **B** |
+| TD-04 | Backend | Storage endpoint topology for presigned URLs | A (dual endpoint configuration) | **A** |
+| TD-05 | Cross-layer | Upload protocol for files up to 10GB | A (S3 multipart with presigned part URLs) | **A** |
+| TD-06 | Backend | Upload limits and validation policy | A (declare, then verify on completion) | **A** |
+| TD-07 | Backend | Queue technology | A (BullMQ on Redis) | **A** |
+| TD-08 | Backend | Worker runtime topology | A (second entrypoint in the same project) | **A** |
+| TD-09 | Backend | Processing trigger and enqueue consistency | A (enqueue from completion, idempotently) | **A** |
+| TD-10 | Backend | Video status model | A (one linear `status` enum) | **A** |
+| TD-11 | Backend | Processing failure and retry policy | A (bounded retries with error classification) | **A** |
+| TD-12 | Backend | FFmpeg and ffprobe integration | A (system binaries with `spawn`) | **A** |
+| TD-13 | Backend | Worker access to the source object | A (remote read through a presigned URL) | **A** |
+| TD-14 | Backend | Thumbnail frame selection | B (relative position) | **B** |
+| TD-15 | Backend | Unique video URL identifier | A (random short identifier, unique column) | **A** |
+| TD-16 | Cross-layer | Media delivery for streaming and download | A (presigned GET URLs served by storage) | **A** |
+| TD-17 | Backend | Access policy before publishing exists | A (owner only) | **A** |
+| TD-18 | Backend | Test strategy for storage, queue and FFmpeg | A (real Compose services) | **A** |

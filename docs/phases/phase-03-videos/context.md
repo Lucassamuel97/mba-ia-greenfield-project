@@ -3,7 +3,7 @@ kind: phase
 name: phase-03-videos
 sources_mtime:
   docs/project-plan.md: "2026-11-27T14:15:28-03:00"
-  docs/decisions/technical-decisions-phase-03-videos.md: "2026-11-30T21:09:23-03:00"
+  docs/decisions/technical-decisions-phase-03-videos.md: "2026-12-01T18:09:04-03:00"
   docs/decisions/technical-decisions-openapi-docs-nestjs.md: "2026-11-27T21:20:15-03:00"
   docs/decisions/technical-decisions-next-frontend-config-base.md: "2026-11-27T21:20:15-03:00"
   docs/phases/phase-01-configuracao-base/context.md: "2026-11-27T21:20:15-03:00"
@@ -49,24 +49,26 @@ sources_mtime:
 
 | Ref | Source | Scope | Topic | Status | Decision | Libraries | Renders in |
 |-----|--------|-------|-------|--------|----------|-----------|------------|
-| phase-03-videos/TD-01 | phase | Backend | Local S3-Compatible Storage Server | pending | — | — | — |
-| phase-03-videos/TD-02 | phase | Backend | S3 Client Library | pending | — | — | — |
-| phase-03-videos/TD-03 | phase | Backend | Bucket and Object-Key Layout | pending | — | — | — |
-| phase-03-videos/TD-04 | phase | Backend | Storage Endpoint Topology for Presigned URLs under Docker | pending | — | — | — |
-| phase-03-videos/TD-05 | phase | Cross-layer | Upload Protocol for Files up to 10GB | pending | — | — | — |
-| phase-03-videos/TD-06 | phase | Backend | Upload Limits and Validation Policy | pending | — | — | — |
-| phase-03-videos/TD-07 | phase | Backend | Queue Technology | pending | — | — | — |
-| phase-03-videos/TD-08 | phase | Backend | Worker Runtime Topology | pending | — | — | — |
-| phase-03-videos/TD-09 | phase | Backend | Processing Trigger and Enqueue Consistency | pending | — | — | — |
-| phase-03-videos/TD-10 | phase | Backend | Video Status Model | pending | — | — | — |
-| phase-03-videos/TD-11 | phase | Backend | Processing Failure and Retry Policy | pending | — | — | — |
-| phase-03-videos/TD-12 | phase | Backend | FFmpeg and ffprobe Integration | pending | — | — | — |
-| phase-03-videos/TD-13 | phase | Backend | Worker Access to the Source Object | pending | — | — | — |
-| phase-03-videos/TD-14 | phase | Backend | Thumbnail Frame Selection | pending | — | — | — |
-| phase-03-videos/TD-15 | phase | Backend | Unique Video URL Identifier | pending | — | — | — |
-| phase-03-videos/TD-16 | phase | Cross-layer | Media Delivery for Streaming and Download | pending | — | — | — |
-| phase-03-videos/TD-17 | phase | Backend | Access Policy for Playback and Download before Publishing… | pending | — | — | — |
-| phase-03-videos/TD-18 | phase | Backend | Test Strategy for Storage, Queue and FFmpeg | pending | — | — | — |
+| phase-03-videos/TD-01 | phase | Backend | Local S3-Compatible Storage Server | decided | A (MinIO through the Chainguard image) | — | — |
+| phase-03-videos/TD-02 | phase | Backend | S3 Client Library | decided | A (AWS SDK v3) | @aws-sdk/client-s3, @aws-sdk/s3-request-presigner | — |
+| phase-03-videos/TD-03 | phase | Backend | Bucket and Object-Key Layout | decided | B (two buckets by access profile) | — | — |
+| phase-03-videos/TD-04 | phase | Backend | Storage Endpoint Topology for Presigned URLs under Docker | decided | A (dual endpoint configuration) | — | — |
+| phase-03-videos/TD-05 | phase | Cross-layer | Upload Protocol for Files up to 10GB | decided | A (S3 multipart with presigned part URLs) | — | — |
+|     └─ Last revision: 2026-12-01 — Abandoned-upload lifecycle fixed: the abort endpoint cancels the multipart… | | | | | | | |
+| phase-03-videos/TD-06 | phase | Backend | Upload Limits and Validation Policy | decided | A (declare, then verify on completion) | — | — |
+| phase-03-videos/TD-07 | phase | Backend | Queue Technology | decided | A (BullMQ on Redis) | bullmq, @nestjs/bullmq | — |
+| phase-03-videos/TD-08 | phase | Backend | Worker Runtime Topology | decided | A (second entrypoint in the same project) | — | — |
+| phase-03-videos/TD-09 | phase | Backend | Processing Trigger and Enqueue Consistency | decided | A (enqueue from completion, idempotently) | — | — |
+| phase-03-videos/TD-10 | phase | Backend | Video Status Model | decided | A (one linear `status` enum) | — | — |
+| phase-03-videos/TD-11 | phase | Backend | Processing Failure and Retry Policy | decided | A (bounded retries with error classification) | — | — |
+| phase-03-videos/TD-12 | phase | Backend | FFmpeg and ffprobe Integration | decided | A (system binaries with `spawn`) | — | — |
+|     └─ Last revision: 2026-12-01 — Metadata set fixed: the worker persists duration, width, height, video codec,… | | | | | | | |
+| phase-03-videos/TD-13 | phase | Backend | Worker Access to the Source Object | decided | A (remote read through a presigned URL) | — | — |
+| phase-03-videos/TD-14 | phase | Backend | Thumbnail Frame Selection | decided | B (relative position) | — | — |
+| phase-03-videos/TD-15 | phase | Backend | Unique Video URL Identifier | decided | A (random short identifier, unique column) | — | — |
+| phase-03-videos/TD-16 | phase | Cross-layer | Media Delivery for Streaming and Download | decided | A (presigned GET URLs served by storage) | — | — |
+| phase-03-videos/TD-17 | phase | Backend | Access Policy for Playback and Download before Publishing Exists | decided | A (owner only) | — | — |
+| phase-03-videos/TD-18 | phase | Backend | Test Strategy for Storage, Queue and FFmpeg | decided | A (real Compose services) | — | — |
 
 _Source files:_
 
@@ -88,7 +90,102 @@ _Source files:_
 
 ## Decisions Detail
 
-_No decided TDs yet._
+### phase-03-videos/TD-01
+
+**Recommendation:** it keeps the documented architecture and the phase brief intact, and the unmaintained-upstream risk is confined to a development-only dependency because production uses real S3. Pin the image by digest. All code talks plain S3 API (TD-02), so Option B remains a drop-in swap if the Chainguard image stops being free. Garage and SeaweedFS are also published actively but were not evaluated in depth: neither is named by the project docs nor offers an advantage here over Option B.
+**Libraries:** —
+
+### phase-03-videos/TD-02
+
+**Recommendation:** presigned multipart is a first-class, documented flow, and the same code runs unchanged against AWS S3. The checksum default is a one-line client setting.
+**Libraries:** @aws-sdk/client-s3, @aws-sdk/s3-request-presigner
+
+### phase-03-videos/TD-03
+
+**Recommendation:** it matches the plan's own split ("vídeos e thumbnails") and avoids signing a URL per thumbnail in the listing phases. Option A is the stricter choice if no object may ever be public.
+**Libraries:** —
+
+### phase-03-videos/TD-04
+
+**Recommendation:** it needs no host setup and matches how production separates internal and public storage addresses. The storage service must be the single place that picks the signing client.
+**Libraries:** —
+
+### phase-03-videos/TD-05
+
+**Recommendation:** it is the only option where video bytes touch neither NestJS nor the BFF, it adds no service, and it follows the diagram's direct frontend-to-storage path. The cost is a custom client-side transfer loop. Abandoned uploads are handled by the abort endpoint plus an `AbortIncompleteMultipartUpload` lifecycle rule on the bucket.
+**Libraries:** —
+
+**Revisions:**
+- 2026-12-01 — Draft contents at creation fixed: `POST /videos` stores the original filename and a title seeded from it (extension removed); description, category, visibility and custom thumbnail stay with Fase 04, which also adds title editing. Rationale: resolves AMB-1 of the Phase 03 validation (the fields of the pre-registered draft were unspecified).
+- 2026-12-01 — Abandoned-upload lifecycle fixed: the abort endpoint cancels the multipart upload and deletes the draft row; uploads abandoned without an abort lose their parts through the `AbortIncompleteMultipartUpload` lifecycle rule and their draft rows stay, with no scheduled cleanup in Phase 03. Rationale: resolves AMB-2 of the Phase 03 validation (the fate of the draft row was unspecified).
+
+### phase-03-videos/TD-06
+
+**Recommendation:** it enforces the limit for real and leaves media validation to the one component that can do it properly. Proposed values, to be confirmed in planning: 10 GiB maximum, a fixed part size chosen by the API (64 MiB gives 160 parts at the maximum), and a content-type allowlist. Because TD-16 serves the original file, the allowlist decides which uploads can actually be played in a browser.
+**Libraries:** —
+
+### phase-03-videos/TD-07
+
+**Recommendation:** the phase needs job semantics (retry, backoff, deduplication, stall recovery) rather than message routing, and BullMQ provides them with first-class NestJS integration that the project's skills already document. The cost is one more Compose service. Option B is the alternative if avoiding Redis matters more than maturity; the application code would be the same.
+**Libraries:** bullmq, @nestjs/bullmq
+
+### phase-03-videos/TD-08
+
+**Recommendation:** the worker needs the same entities, configuration and storage code as the API, and a separate process and container still satisfy the diagram. One shared development image with FFmpeg also lets the worker's tests run inside `nestjs-api`, where `nestjs-project/CLAUDE.md` requires all tests to run.
+**Libraries:** —
+
+### phase-03-videos/TD-09
+
+**Recommendation:** the API already issues the completing call, and a deterministic job id makes retries safe. It accepts a narrow crash window in exchange for no new tables or services; Option B is the upgrade if that window proves real.
+**Libraries:** —
+
+### phase-03-videos/TD-10
+
+**Recommendation:** it is the smallest model and matches the cycle the acceptance criteria name. It gives up a clean editorial/pipeline separation; Option B is the better fit if Fase 04 is expected to need reprocessing of published videos.
+**Libraries:** —
+
+### phase-03-videos/TD-11
+
+**Recommendation:** it protects the user from re-uploading because of a transient fault, using retry, backoff and unrecoverable-error features the queue already provides. A manual reprocess endpoint is left out as unrequested scope.
+**Libraries:** —
+
+### phase-03-videos/TD-12
+
+**Recommendation:** the worker runs two fixed commands, so a wrapper library saves little, and the only popular one is unmaintained.
+**Libraries:** —
+
+**Revisions:**
+- 2026-12-01 — Metadata set fixed: the worker persists duration, width, height, video codec, audio codec, container format, bitrate and frame rate from `ffprobe`, plus the real stored file size read from storage. Rationale: resolves AMB-3 of the Phase 03 validation ("metadados" was unspecified); codec and container tell whether a browser can play the untranscoded original.
+
+### phase-03-videos/TD-13
+
+**Recommendation:** only metadata and one frame are needed, so downloading 10GB to read a few megabytes is the wrong default. Add the fallback only if tests show accepted formats failing over HTTP.
+**Libraries:** —
+
+### phase-03-videos/TD-14
+
+**Recommendation:** it avoids the typical black first frame at the cost of one extra input, the duration the worker has already extracted.
+**Libraries:** —
+
+### phase-03-videos/TD-15
+
+**Recommendation:** generated with `node:crypto` — it is the only option that is both short and non-enumerable, and it adds no dependency.
+**Libraries:** —
+
+### phase-03-videos/TD-16
+
+**Recommendation:** it satisfies "sem necessidade de download completo" with Range requests the storage server already implements, and reuses the same mechanism for download. The API returns the URL as JSON rather than redirecting, so the BFF decides how to hand it to the player. It gives up adaptive bitrate and format independence, which belong to a transcoding phase.
+**Libraries:** —
+
+### phase-03-videos/TD-17
+
+**Recommendation:** with no publish flow yet, the owner is the only party with a legitimate reason to see a draft, and widening access later is non-breaking while narrowing it is not.
+**Libraries:** —
+
+### phase-03-videos/TD-18
+
+**Recommendation:** the behaviors this phase adds only exist on a real S3 server and a real queue. Choosing it supersedes the filesystem strategy in the testing guide; updating that guide is a separate task, not part of this phase's research.
+**Libraries:** —
 
 ## Inherited Decisions Detail
 
