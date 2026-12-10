@@ -2,17 +2,19 @@
 kind: phase
 name: phase-03-videos
 status: dirty
-issue_count: 2
+issue_count: 0
 sources_mtime:
   docs/phases/phase-03-videos/context.md: "2026-12-01T18:12:10-03:00"
   docs/decisions/technical-decisions-phase-03-videos.md: "2026-12-01T18:09:04-03:00"
 issues:
   - id: IC-1
-    status: open
+    status: resolved
     summary: "TD-18 real Compose services vs testing guide's local-adapter storage strategy"
+    resolved_by: phase-03-videos/TD-18
   - id: AMB-4
-    status: open
+    status: resolved
     summary: "Upload limits: max size, part size and content-type allowlist unconfirmed"
+    resolved_by: phase-03-videos/TD-06
   - id: AMB-1
     status: resolved
     summary: "Draft pre-registration: fields held at creation and boundary with Phase 04"
@@ -105,11 +107,11 @@ issues:
 
 ### Inconsistencies
 
-- **IC-1** — `phase-03-videos/TD-18` (decided: A, real Compose services) states that "choosing it supersedes the filesystem strategy in the testing guide; updating that guide is a separate task, not part of this phase's research", while `## Testing Requirements` still carries the guide's row "Service with side-effect dep (email, storage) — Integration: real capture service (Mailpit) or local adapter" and points to the guide's `references/external-systems.md` as the authority for storage and queue strategies. The two sources disagree on how storage is exercised in tests, and the reconciliation has no owner: the guide update is not a deliverable of this phase and no task tracks it, so the stage that loads the testing guide would receive guidance that contradicts TD-18. Explicit choice: (a) keep the guide update as a separate task and record on TD-18 that it must land before `/implement` of this phase; (b) make the guide update a deliverable of this phase, so `/plan-build` emits a step for it; (c) leave the guide as is and record on TD-18 that the TD overrides the guide for the storage, queue and FFmpeg tests of this phase.
+_None._
 
 ### Ambiguities
 
-- **AMB-4** — Capability "Upload de vídeos com suporte a arquivos de até 10GB sem impacto na performance": `phase-03-videos/TD-06` (decided: A, declare then verify on completion) leaves its parameters open — "Proposed values, to be confirmed in planning: 10 GiB maximum, a fixed part size chosen by the API (64 MiB gives 160 parts at the maximum), and a content-type allowlist". Three points are unconfirmed: whether the limit is 10 GiB (10 × 1024³ bytes) or the plan's literal 10 GB (10 × 1000³ bytes); the fixed part size; and the members of the content-type allowlist, which appear nowhere in the context. The allowlist is load-bearing for another capability: per TD-06, "because TD-16 serves the original file, the allowlist decides which uploads can actually be played in a browser". Explicit choice: confirm the maximum size, the part size and the exact list of accepted content types, recorded as a revision on TD-06.
+_None._
 
 ### Missing Decisions
 
@@ -154,3 +156,5 @@ _None._
 - **OQ-16** _(resolved_by phase-03-videos/TD-16)_ — TD-16 pending — Media Delivery for Streaming and Download. Decided: A (presigned GET URLs served by storage).
 - **OQ-17** _(resolved_by phase-03-videos/TD-17)_ — TD-17 pending — Access Policy for Playback and Download before Publishing…. Decided: A (owner only).
 - **OQ-18** _(resolved_by phase-03-videos/TD-18)_ — TD-18 pending — Test Strategy for Storage, Queue and FFmpeg. Decided: A (real Compose services).
+- **IC-1** _(resolved_by phase-03-videos/TD-18)_ — TD-18 real Compose services vs testing guide's local-adapter storage strategy. Resolution: revising the storage section of the testing guide is a separate task outside Phase 03 and must land before `/implement` of this phase. Recorded as a Revisions entry on TD-18.
+- **AMB-4** _(resolved_by phase-03-videos/TD-06)_ — Upload limits: max size, part size and content-type allowlist unconfirmed. Clarification: maximum size 10 GiB (10,737,418,240 bytes), fixed part size 64 MiB (160 parts at the maximum), allowlist `video/mp4` and `video/webm`. Recorded as a Revisions entry on TD-06.

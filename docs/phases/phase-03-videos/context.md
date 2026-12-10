@@ -3,7 +3,7 @@ kind: phase
 name: phase-03-videos
 sources_mtime:
   docs/project-plan.md: "2026-11-27T14:15:28-03:00"
-  docs/decisions/technical-decisions-phase-03-videos.md: "2026-12-01T18:09:04-03:00"
+  docs/decisions/technical-decisions-phase-03-videos.md: "2026-12-09T22:10:10-03:00"
   docs/decisions/technical-decisions-openapi-docs-nestjs.md: "2026-11-27T21:20:15-03:00"
   docs/decisions/technical-decisions-next-frontend-config-base.md: "2026-11-27T21:20:15-03:00"
   docs/phases/phase-01-configuracao-base/context.md: "2026-11-27T21:20:15-03:00"
@@ -56,6 +56,7 @@ sources_mtime:
 | phase-03-videos/TD-05 | phase | Cross-layer | Upload Protocol for Files up to 10GB | decided | A (S3 multipart with presigned part URLs) | — | — |
 |     └─ Last revision: 2026-12-01 — Abandoned-upload lifecycle fixed: the abort endpoint cancels the multipart… | | | | | | | |
 | phase-03-videos/TD-06 | phase | Backend | Upload Limits and Validation Policy | decided | A (declare, then verify on completion) | — | — |
+|     └─ Last revision: 2026-12-09 — Upload limit values confirmed: maximum size 10 GiB (10 × 1024³ = 10,737,418,240… | | | | | | | |
 | phase-03-videos/TD-07 | phase | Backend | Queue Technology | decided | A (BullMQ on Redis) | bullmq, @nestjs/bullmq | — |
 | phase-03-videos/TD-08 | phase | Backend | Worker Runtime Topology | decided | A (second entrypoint in the same project) | — | — |
 | phase-03-videos/TD-09 | phase | Backend | Processing Trigger and Enqueue Consistency | decided | A (enqueue from completion, idempotently) | — | — |
@@ -69,6 +70,7 @@ sources_mtime:
 | phase-03-videos/TD-16 | phase | Cross-layer | Media Delivery for Streaming and Download | decided | A (presigned GET URLs served by storage) | — | — |
 | phase-03-videos/TD-17 | phase | Backend | Access Policy for Playback and Download before Publishing Exists | decided | A (owner only) | — | — |
 | phase-03-videos/TD-18 | phase | Backend | Test Strategy for Storage, Queue and FFmpeg | decided | A (real Compose services) | — | — |
+|     └─ Last revision: 2026-12-09 — Testing-guide update placed: revising the storage section of… | | | | | | | |
 
 _Source files:_
 
@@ -123,6 +125,9 @@ _Source files:_
 
 **Recommendation:** it enforces the limit for real and leaves media validation to the one component that can do it properly. Proposed values, to be confirmed in planning: 10 GiB maximum, a fixed part size chosen by the API (64 MiB gives 160 parts at the maximum), and a content-type allowlist. Because TD-16 serves the original file, the allowlist decides which uploads can actually be played in a browser.
 **Libraries:** —
+
+**Revisions:**
+- 2026-12-09 — Upload limit values confirmed: maximum size 10 GiB (10 × 1024³ = 10,737,418,240 bytes), fixed part size 64 MiB (160 parts at the maximum), content-type allowlist `video/mp4` and `video/webm`. Rationale: resolves AMB-4 of the Phase 03 validation (the values were only proposed and the allowlist had no members); MP4 and WebM are the containers browsers play natively, which matters because TD-16 serves the original file.
 
 ### phase-03-videos/TD-07
 
@@ -186,6 +191,9 @@ _Source files:_
 
 **Recommendation:** the behaviors this phase adds only exist on a real S3 server and a real queue. Choosing it supersedes the filesystem strategy in the testing guide; updating that guide is a separate task, not part of this phase's research.
 **Libraries:** —
+
+**Revisions:**
+- 2026-12-09 — Testing-guide update placed: revising the storage section of `testing-guide-nestjs-project` (local-filesystem adapter replaced by the real storage server) is a separate task outside Phase 03, and it must land before `/implement` of this phase. Rationale: resolves IC-1 of the Phase 03 validation (the guide update had no owner and no ordering).
 
 ## Inherited Decisions Detail
 

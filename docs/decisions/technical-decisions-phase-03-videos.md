@@ -207,6 +207,9 @@ _Subprojects in scope:_
 
 **Decision:** A (declare, then verify on completion)
 
+**Revisions:**
+- 2026-12-09 — Upload limit values confirmed: maximum size 10 GiB (10 × 1024³ = 10,737,418,240 bytes), fixed part size 64 MiB (160 parts at the maximum), content-type allowlist `video/mp4` and `video/webm`. Rationale: resolves AMB-4 of the Phase 03 validation (the values were only proposed and the allowlist had no members); MP4 and WebM are the containers browsers play natively, which matters because TD-16 serves the original file.
+
 ---
 
 ## TD-07: Queue Technology
@@ -585,6 +588,9 @@ _Subprojects in scope:_
 **Recommendation:** **Option A (real Compose services)** — the behaviors this phase adds only exist on a real S3 server and a real queue. Choosing it supersedes the filesystem strategy in the testing guide; updating that guide is a separate task, not part of this phase's research.
 
 **Decision:** A (real Compose services)
+
+**Revisions:**
+- 2026-12-09 — Testing-guide update placed: revising the storage section of `testing-guide-nestjs-project` (local-filesystem adapter replaced by the real storage server) is a separate task outside Phase 03, and it must land before `/implement` of this phase. Rationale: resolves IC-1 of the Phase 03 validation (the guide update had no owner and no ordering).
 
 ---
 
