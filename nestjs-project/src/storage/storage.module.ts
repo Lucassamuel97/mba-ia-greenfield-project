@@ -4,6 +4,7 @@ import storageConfig from '../config/storage.config';
 import { createS3Client, type StorageConfig } from './s3-client.factory';
 import { StorageBootstrapService } from './storage-bootstrap.service';
 import { S3_INTERNAL_CLIENT, S3_PUBLIC_CLIENT } from './storage.constants';
+import { StorageService } from './storage.service';
 
 @Module({
   providers: [
@@ -23,7 +24,9 @@ import { S3_INTERNAL_CLIENT, S3_PUBLIC_CLIENT } from './storage.constants';
         createS3Client(config, config.publicEndpoint),
     },
     StorageBootstrapService,
+    StorageService,
   ],
+  exports: [StorageService],
 })
 export class StorageModule implements OnModuleDestroy {
   constructor(

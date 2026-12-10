@@ -6,6 +6,7 @@ import type { StorageConfig } from './s3-client.factory';
 import { StorageBootstrapService } from './storage-bootstrap.service';
 import { S3_INTERNAL_CLIENT, S3_PUBLIC_CLIENT } from './storage.constants';
 import { StorageModule } from './storage.module';
+import { StorageService } from './storage.service';
 
 const config: StorageConfig = {
   endpoint: 'http://storage.internal:9000',
@@ -44,6 +45,7 @@ describe('StorageModule', () => {
     const publicClient = module.get<S3Client>(S3_PUBLIC_CLIENT);
 
     expect(module.get(StorageBootstrapService)).toBeDefined();
+    expect(module.get(StorageService)).toBeDefined();
     expect(await endpointOf(internalClient)).toBe(config.endpoint);
     expect(await endpointOf(publicClient)).toBe(config.publicEndpoint);
     expect(internalClient.config.forcePathStyle).toBe(true);

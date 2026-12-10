@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 3/16 completed
+**SIs:** 4/16 completed
 
 ### SI-03.1 — Infra: storage, Redis e FFmpeg no ambiente Docker
 - **Status:** completed
@@ -33,14 +33,20 @@
   - CORS (ação 4): o MinIO responde CORS para todos os buckets por padrão e não implementa as operações de CORS por bucket, então não há configuração a aplicar. O teste de integração comprova o preflight e a exposição do header `ETag`.
   - O `StorageModule` ainda não está no grafo do `AppModule`; ele entra pelo `VideosModule` no SI-03.7, e só então o bootstrap roda na subida da API.
   - Além do plano: os dois clientes S3 são encerrados no `onModuleDestroy` do módulo, para não deixar conexões abertas ao fim dos testes; a fábrica dos clientes ficou em `src/storage/s3-client.factory.ts`.
-  - Para os próximos SIs: no MinIO, `ListMultipartUploads` exige o nome exato do objeto como prefixo. O helper `src/test/storage.ts` e as verificações de "não resta multipart upload" precisam listar por chave, não pelo bucket inteiro.
+  - Corrigido no SI-03.4: a documentação do MinIO diz que `ListMultipartUploads` exige o nome exato do objeto como prefixo, mas o servidor em uso lista os uploads do bucket inteiro sem prefixo (verificado). O helper `src/test/storage.ts` funciona como está.
   - O `Last sync` das seis specs em `nestjs-project/specs/` foi recarimbado depois da edição do plano; a mudança não toca nenhum SI de controller, então o conteúdo das specs não mudou.
   - Fora de escopo: o `context.md` da fase está desatualizado em relação ao documento de decisões (revisão da TD-05) e ao guia de testes.
 
 ### SI-03.4 — StorageService: multipart, objetos e URLs assinadas
-- **Status:** pending
-- **Tests:** no tests
-- **Observations:** none
+- **Status:** completed
+- **Tests:** 15 passing (`src/storage/storage.service.integration-spec.ts` — 14; `src/storage/storage.module.spec.ts` — 1)
+- **Observations:**
+  - Comportamento do MinIO verificado no servidor: o `ETag` devolvido no envio da parte e o da listagem são iguais e vêm entre aspas; `etag` divergente ou parte ausente na conclusão respondem `InvalidPart`; upload inexistente responde `NoSuchUpload` na listagem e na conclusão.
+  - **Abortar um upload inexistente não falha no MinIO** (responde sucesso); em AWS S3 responde `NoSuchUpload`, que o serviço traduz para `StorageUploadNotFoundError`. O SI-03.11 precisa tratar os dois casos como "já cancelado".
+  - Escolhas além do texto do plano: `presignUploadPart` e `presignDownload` devolvem `{ url, expiresAt }`, com `expiresAt` igual ao instante exato em que o storage deixa de aceitar a URL (a data da assinatura é fixada em segundos inteiros); `deleteObject` recebe `'videos' | 'thumbnails'` em vez do nome do bucket; `listParts` aceita o tamanho de página como terceiro parâmetro opcional (padrão 1000), o que permitiu testar a paginação com três partes; lista de partes vazia é recusada com `StorageInvalidPartsError` sem chamar o storage.
+  - O nome de arquivo do download vai em `Content-Disposition` com um nome ASCII de reserva e `filename*` em UTF-8, para nomes com acento.
+  - A URL interna (worker) usa a mesma validade de `S3_DOWNLOAD_URL_EXPIRES_SECONDS` (900 s). O plano não define outra; avaliar no SI-03.13 se basta para vídeos grandes.
+  - O `StorageModule` passou a exportar o `StorageService`.
 
 ### SI-03.5 — Entidade Video e migration
 - **Status:** pending
