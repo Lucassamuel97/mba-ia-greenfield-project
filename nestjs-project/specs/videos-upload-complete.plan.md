@@ -22,7 +22,7 @@ target_file: test/videos-upload-complete.e2e-spec.ts
 
 **Covers AC:** #1
 **Source:** auto
-**Last sync:** 2026-12-10T01:51:27Z
+**Last sync:** 2026-12-10T02:38:01Z
 
 **Steps:**
   1. O dono envia a parte 1 com 1024 bytes e faz `POST /videos/:publicId/upload/complete` com `{ parts: [{ part_number: 1, etag: <ETag da parte 1> }] }`
@@ -38,7 +38,7 @@ target_file: test/videos-upload-complete.e2e-spec.ts
 
 **Covers AC:** #2
 **Source:** auto
-**Last sync:** 2026-12-10T01:51:27Z
+**Last sync:** 2026-12-10T02:38:01Z
 
 **Steps:**
   1. O dono conclui o upload com a lista correta de partes
@@ -50,7 +50,7 @@ target_file: test/videos-upload-complete.e2e-spec.ts
 
 **Covers AC:** #3
 **Source:** auto
-**Last sync:** 2026-12-10T01:51:27Z
+**Last sync:** 2026-12-10T02:38:01Z
 
 **Steps:**
   1. O dono conclui o upload e repete a mesma chamada com o mesmo body
@@ -62,7 +62,7 @@ target_file: test/videos-upload-complete.e2e-spec.ts
 
 **Covers AC:** #4
 **Source:** auto
-**Last sync:** 2026-12-10T01:51:27Z
+**Last sync:** 2026-12-10T02:38:01Z
 
 **Steps:**
   1. O dono envia a parte 1 e faz `POST /videos/:publicId/upload/complete` com `{ parts: [{ part_number: 1, etag: "\"00000000000000000000000000000000\"" }] }`
@@ -77,7 +77,7 @@ target_file: test/videos-upload-complete.e2e-spec.ts
 
 **Covers AC:** #5
 **Source:** auto
-**Last sync:** 2026-12-10T01:51:27Z
+**Last sync:** 2026-12-10T02:38:01Z
 
 **Steps:**
   1. O dono cria um vídeo declarando `size_bytes: 1024`, envia na parte 1 um conteúdo de 2 MiB (acima do limite configurado de 1 MiB) e faz `POST /videos/:publicId/upload/complete` com o `ETag` dessa parte
@@ -95,7 +95,7 @@ target_file: test/videos-upload-complete.e2e-spec.ts
 
 **Covers AC:** #6
 **Source:** auto
-**Last sync:** 2026-12-10T01:51:27Z
+**Last sync:** 2026-12-10T02:38:01Z
 
 **Steps:**
   1. `POST /videos/:publicId/upload/complete` do dono com `{ parts: [] }`
@@ -105,7 +105,7 @@ target_file: test/videos-upload-complete.e2e-spec.ts
 
 **Covers AC:** #7
 **Source:** auto
-**Last sync:** 2026-12-10T01:51:27Z
+**Last sync:** 2026-12-10T02:38:01Z
 
 **Steps:**
   1. O usuário A cria um vídeo e envia a parte 1; o usuário B, autenticado, faz `POST /videos/:publicId/upload/complete` com o `ETag` correto

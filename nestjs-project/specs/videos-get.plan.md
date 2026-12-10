@@ -22,7 +22,7 @@ target_file: test/videos-get.e2e-spec.ts
 
 **Covers AC:** #1
 **Source:** auto
-**Last sync:** 2026-12-10T01:51:27Z
+**Last sync:** 2026-12-10T02:38:01Z
 
 **Steps:**
   1. O dono cria um vídeo com `POST /videos` e em seguida faz `GET /videos/:publicId` com o `public_id` devolvido
@@ -36,7 +36,7 @@ target_file: test/videos-get.e2e-spec.ts
 
 **Covers AC:** #2, #3
 **Source:** auto
-**Last sync:** 2026-12-10T01:51:27Z
+**Last sync:** 2026-12-10T02:38:01Z
 
 **Steps:**
   1. O usuário A cria um vídeo com `POST /videos`; o usuário B, autenticado, faz `GET /videos/:publicId` com o `public_id` desse vídeo
@@ -50,7 +50,7 @@ target_file: test/videos-get.e2e-spec.ts
 
 **Covers AC:** #4
 **Source:** auto
-**Last sync:** 2026-12-10T01:51:27Z
+**Last sync:** 2026-12-10T02:38:01Z
 
 **Steps:**
   1. `GET /videos/:publicId` de um vídeo existente, sem header `Authorization`
@@ -60,7 +60,7 @@ target_file: test/videos-get.e2e-spec.ts
 
 **Covers AC:** #5
 **Source:** auto
-**Last sync:** 2026-12-10T01:51:27Z
+**Last sync:** 2026-12-10T02:38:01Z
 
 **Steps:**
   1. O dono cria um vídeo; o teste grava um JPEG no bucket de thumbnails na chave `{id}/thumbnail.jpg` e atualiza a linha do vídeo com essa `thumbnail_key` e `status = 'ready'`

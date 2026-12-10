@@ -22,7 +22,7 @@ target_file: test/videos-media-urls.e2e-spec.ts
 
 **Covers AC:** #1
 **Source:** auto
-**Last sync:** 2026-12-10T01:51:27Z
+**Last sync:** 2026-12-10T02:38:01Z
 
 **Steps:**
   1. O dono faz `GET /videos/:publicId/playback-url` de um vídeo pronto
@@ -33,7 +33,7 @@ target_file: test/videos-media-urls.e2e-spec.ts
 
 **Covers AC:** #2
 **Source:** auto
-**Last sync:** 2026-12-10T01:51:27Z
+**Last sync:** 2026-12-10T02:38:01Z
 
 **Steps:**
   1. O dono obtém a URL de reprodução e faz `GET` nela com o header `Range: bytes=0-99`, sem header `Authorization`
@@ -50,7 +50,7 @@ target_file: test/videos-media-urls.e2e-spec.ts
 
 **Covers AC:** #3
 **Source:** auto
-**Last sync:** 2026-12-10T01:51:27Z
+**Last sync:** 2026-12-10T02:38:01Z
 
 **Steps:**
   1. O dono faz `GET /videos/:publicId/download-url` de um vídeo pronto
@@ -67,7 +67,7 @@ target_file: test/videos-media-urls.e2e-spec.ts
 
 **Covers AC:** #4
 **Source:** auto
-**Last sync:** 2026-12-10T01:51:27Z
+**Last sync:** 2026-12-10T02:38:01Z
 
 **Steps:**
   1. O dono obtém a URL de reprodução e a URL de download de um vídeo pronto, com validade de 1 segundo
@@ -79,7 +79,7 @@ target_file: test/videos-media-urls.e2e-spec.ts
 
 **Covers AC:** #5
 **Source:** auto
-**Last sync:** 2026-12-10T01:51:27Z
+**Last sync:** 2026-12-10T02:38:01Z
 
 **Steps:**
   1. O dono cria três vídeos e o teste deixa as linhas em `status = 'draft'`, `'processing'` e `'error'`, respectivamente
@@ -94,7 +94,7 @@ target_file: test/videos-media-urls.e2e-spec.ts
 
 **Covers AC:** #6
 **Source:** auto
-**Last sync:** 2026-12-10T01:51:27Z
+**Last sync:** 2026-12-10T02:38:01Z
 
 **Steps:**
   1. O usuário A tem um vídeo pronto; o usuário B, autenticado, faz `GET /videos/:publicId/playback-url` e `GET /videos/:publicId/download-url` desse vídeo

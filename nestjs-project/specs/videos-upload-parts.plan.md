@@ -22,7 +22,7 @@ Dois endpoints sustentam o envio do arquivo direto ao storage. `POST /videos/:pu
 
 **Covers AC:** #1
 **Source:** auto
-**Last sync:** 2026-12-10T01:51:27Z
+**Last sync:** 2026-12-10T02:38:01Z
 
 **Steps:**
   1. O dono cria um vídeo com `size_bytes: 6291456` (duas partes de 5 MiB) e faz `POST /videos/:publicId/upload/part-urls` com body `{ part_numbers: [1, 2] }`
@@ -34,7 +34,7 @@ Dois endpoints sustentam o envio do arquivo direto ao storage. `POST /videos/:pu
 
 **Covers AC:** #2
 **Source:** auto
-**Last sync:** 2026-12-10T01:51:27Z
+**Last sync:** 2026-12-10T02:38:01Z
 
 **Steps:**
   1. O dono cria um vídeo com `size_bytes: 1024` e pede a URL da parte 1
@@ -47,7 +47,7 @@ Dois endpoints sustentam o envio do arquivo direto ao storage. `POST /videos/:pu
 
 **Covers AC:** #3
 **Source:** auto
-**Last sync:** 2026-12-10T01:51:27Z
+**Last sync:** 2026-12-10T02:38:01Z
 
 **Steps:**
   1. O dono cria um vídeo com `size_bytes: 1024` (`part_count` 1) e faz `POST /videos/:publicId/upload/part-urls` com `{ part_numbers: [2] }`
@@ -58,7 +58,7 @@ Dois endpoints sustentam o envio do arquivo direto ao storage. `POST /videos/:pu
 
 **Covers AC:** #4
 **Source:** auto
-**Last sync:** 2026-12-10T01:51:27Z
+**Last sync:** 2026-12-10T02:38:01Z
 
 **Steps:**
   1. `POST /videos/:publicId/upload/part-urls` do dono com `{ part_numbers: [] }`
@@ -74,7 +74,7 @@ Dois endpoints sustentam o envio do arquivo direto ao storage. `POST /videos/:pu
 
 **Covers AC:** #5
 **Source:** auto
-**Last sync:** 2026-12-10T01:51:27Z
+**Last sync:** 2026-12-10T02:38:01Z
 
 **Steps:**
   1. O dono cria um vídeo com `size_bytes: 1024` e faz `GET /videos/:publicId/upload/parts`
@@ -91,7 +91,7 @@ Dois endpoints sustentam o envio do arquivo direto ao storage. `POST /videos/:pu
 
 **Covers AC:** #6
 **Source:** auto
-**Last sync:** 2026-12-10T01:51:27Z
+**Last sync:** 2026-12-10T02:38:01Z
 
 **Steps:**
   1. O dono cria um vídeo e o teste atualiza a linha para `status = 'processing'`
@@ -106,7 +106,7 @@ Dois endpoints sustentam o envio do arquivo direto ao storage. `POST /videos/:pu
 
 **Covers AC:** #7
 **Source:** auto
-**Last sync:** 2026-12-10T01:51:27Z
+**Last sync:** 2026-12-10T02:38:01Z
 
 **Steps:**
   1. O usuário A cria um vídeo; o usuário B, autenticado, faz `POST /videos/:publicId/upload/part-urls` com `{ part_numbers: [1] }`

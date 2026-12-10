@@ -86,7 +86,7 @@ Entregar a base de backend para upload e processamento de vídeos — serviço d
 
 1. Criar `src/storage/storage.constants.ts` — tokens de injeção `S3_INTERNAL_CLIENT` e `S3_PUBLIC_CLIENT` e os helpers de chave `originalObjectKey(videoId)` e `thumbnailObjectKey(videoId)`, conforme `### Data Model` → Object Storage Layout (per `phase-03-videos/TD-03`)
 2. Criar `src/storage/storage.module.ts` — providers dos dois `S3Client` construídos a partir de `storageConfig`: o interno usa `S3_ENDPOINT` e o público usa `S3_PUBLIC_ENDPOINT`; ambos com `forcePathStyle: true` e `requestChecksumCalculation: 'WHEN_REQUIRED'` (per `phase-03-videos/TD-02`, `phase-03-videos/TD-04`)
-3. Criar `src/storage/storage-bootstrap.service.ts` — em `OnApplicationBootstrap`, cria os dois buckets se não existirem, aplica a política de leitura pública ao bucket de thumbnails e a regra de ciclo de vida `AbortIncompleteMultipartUpload` ao bucket de vídeos; repetir a execução não altera nada (per `phase-03-videos/TD-03`, `phase-03-videos/TD-05`)
+3. Criar `src/storage/storage-bootstrap.service.ts` — em `OnApplicationBootstrap`, cria os dois buckets se não existirem e aplica a política de leitura pública ao bucket de thumbnails; repetir a execução não altera nada. A aplicação não envia regra de ciclo de vida: o MinIO não suporta `AbortIncompleteMultipartUpload`, e as partes de uploads abandonados são descartadas pela limpeza nativa do servidor, configurada em 7 dias com `MINIO_API_STALE_UPLOADS_EXPIRY` no serviço `minio` do `compose.yaml` (per `phase-03-videos/TD-03`, `phase-03-videos/TD-05`, revisão de 2026-12-09)
 4. Configurar CORS no servidor de storage para uploads feitos pelo navegador, expondo o header `ETag`; confirmar na documentação do MinIO se a configuração é por bucket ou global do servidor e aplicá-la no lugar correspondente, bootstrap ou `compose.yaml` (per `phase-03-videos/TD-05`)
 5. Criar `src/test/storage.ts` — helper de testes que monta a configuração de storage com buckets dedicados e com o endpoint público igual ao interno, e que esvazia e remove esses buckets ao fim de cada suíte (per `phase-03-videos/TD-18`, `phase-03-videos/TD-04`)
 
@@ -95,7 +95,7 @@ Entregar a base de backend para upload e processamento de vídeos — serviço d
 | Artifact | Layer | Test file |
 |----------|-------|-----------|
 | `StorageModule` | Unit: compilation | `src/storage/storage.module.spec.ts` |
-| `StorageBootstrapService` | Integration: servidor de storage real — buckets, política pública, ciclo de vida, CORS e idempotência | `src/storage/storage-bootstrap.service.integration-spec.ts` |
+| `StorageBootstrapService` | Integration: servidor de storage real — buckets, política pública, CORS e idempotência | `src/storage/storage-bootstrap.service.integration-spec.ts` |
 
 **Dependencies:** SI-03.1 — servidor de storage no Compose e pacotes do AWS SDK; SI-03.2 — namespace `storage`
 
@@ -103,7 +103,7 @@ Entregar a base de backend para upload e processamento de vídeos — serviço d
 
 - Depois do bootstrap os dois buckets existem no storage, e executar o bootstrap de novo termina sem erro e sem alterar os buckets
 - Um objeto gravado no bucket de thumbnails é lido por `GET` anônimo com `200`; um objeto gravado no bucket de vídeos responde `403` ao `GET` anônimo
-- O bucket de vídeos tem uma regra de ciclo de vida que aborta multipart uploads incompletos
+- O serviço `minio` do Compose define `MINIO_API_STALE_UPLOADS_EXPIRY=168h`, e o servidor inicia sem erro com essa configuração
 - Uma requisição ao storage com header `Origin` recebe os headers de CORS que liberam a origem e expõem `ETag`
 
 ---
@@ -533,7 +533,7 @@ Os cenários E2E destes endpoints ficam na spec gerada por `/plan-test-specs`.
 **Technical actions:**
 
 1. Regenerar `nestjs-project/openapi.json` com `npm run openapi:export`, incluindo as oito operações de `/videos` (per `openapi-docs-nestjs/TD-02`)
-2. Atualizar `nestjs-project/README.md` — serviços `minio`, `redis` e `video-worker`, variáveis de ambiente novas, console do storage, como iniciar o worker e os problemas mais comuns (URL assinada com host errado, bucket ausente, worker parado)
+2. Atualizar `nestjs-project/README.md` — serviços `minio`, `redis` e `video-worker`, variáveis de ambiente novas, console do storage, como iniciar o worker, os problemas mais comuns (URL assinada com host errado, bucket ausente, worker parado) e a regra de ciclo de vida `AbortIncompleteMultipartUpload` que o bucket de vídeos precisa ter em AWS S3 (per `phase-03-videos/TD-05`, revisão de 2026-12-09)
 3. Atualizar `nestjs-project/api.http` com as requisições do fluxo completo: criar, assinar partes, listar partes, concluir, cancelar, consultar, reproduzir e baixar
 4. Atualizar `docs/diagrams/software-arch.mermaid` e a seção de arquitetura do `CLAUDE.md` — a fila deixa de ser "TBD" e passa a ser Redis com BullMQ; o storage local é o MinIO (per `phase-03-videos/TD-07`, `phase-03-videos/TD-01`)
 
@@ -602,7 +602,7 @@ Dois buckets separados por perfil de acesso (`phase-03-videos/TD-03`). As chaves
 | `S3_BUCKET_VIDEOS` | Privado; leitura e escrita apenas por URL assinada | `{video.id}/original` | Arquivo original enviado pelo usuário |
 | `S3_BUCKET_THUMBNAILS` | Leitura pública anônima (política aplicada no bootstrap) | `{video.id}/thumbnail.jpg` | Thumbnail JPEG gerado pelo worker |
 
-O bucket de vídeos recebe no bootstrap uma regra de ciclo de vida `AbortIncompleteMultipartUpload`, que descarta as partes de uploads abandonados (`phase-03-videos/TD-05`, revisão de 2026-12-01).
+As partes de uploads abandonados são descartadas pelo próprio servidor de storage. No ambiente local, a limpeza nativa do MinIO remove uploads incompletos com mais de 7 dias (`MINIO_API_STALE_UPLOADS_EXPIRY` no `compose.yaml`), porque o MinIO não suporta a ação de ciclo de vida `AbortIncompleteMultipartUpload`. Em AWS S3, a regra `AbortIncompleteMultipartUpload` é configuração do bucket, provisionada fora da aplicação (`phase-03-videos/TD-05`, revisão de 2026-12-09).
 
 ---
 

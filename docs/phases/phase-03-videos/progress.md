@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 2/16 completed
+**SIs:** 3/16 completed
 
 ### SI-03.1 — Infra: storage, Redis e FFmpeg no ambiente Docker
 - **Status:** completed
@@ -25,9 +25,17 @@
   - `ConfigModule.forRoot` é assíncrono no `@nestjs/config` 4.0.3: a falha de validação chega como promise rejeitada, não como erro síncrono (1 tentativa de correção no teste de bootstrap).
 
 ### SI-03.3 — StorageModule: clientes S3 e bootstrap dos buckets
-- **Status:** pending
-- **Tests:** no tests
-- **Observations:** none
+- **Status:** completed
+- **Tests:** 6 passing (`src/storage/storage.module.spec.ts`, `src/storage/storage-bootstrap.service.integration-spec.ts`)
+- **Observations:**
+  - **Mudança de decisão durante o SI.** O MinIO não suporta a ação de ciclo de vida `AbortIncompleteMultipartUpload` (documentado na página de compatibilidade S3 e confirmado no servidor local: `400 InvalidArgument`; junto com outra ação a regra é aceita, mas a ação é descartada em silêncio). Por decisão do usuário em 2026-12-09, o bootstrap deixou de enviar regra de ciclo de vida e o serviço `minio` do Compose passou a definir `MINIO_API_STALE_UPLOADS_EXPIRY=168h`. Registrado como revisão de 2026-12-09 na TD-05; o plano foi ajustado no SI-03.3 (ação 3, linha de testes e critério de aceite), no layout de storage e no SI-03.16 (o README passa a documentar a regra que o bucket precisa em AWS S3).
+  - A configuração `MINIO_API_STALE_UPLOADS_EXPIRY` existe no binário em uso e o servidor inicia sem erro com ela, mas o descarte após 7 dias não foi observado: não há como exercitá-lo em teste.
+  - CORS (ação 4): o MinIO responde CORS para todos os buckets por padrão e não implementa as operações de CORS por bucket, então não há configuração a aplicar. O teste de integração comprova o preflight e a exposição do header `ETag`.
+  - O `StorageModule` ainda não está no grafo do `AppModule`; ele entra pelo `VideosModule` no SI-03.7, e só então o bootstrap roda na subida da API.
+  - Além do plano: os dois clientes S3 são encerrados no `onModuleDestroy` do módulo, para não deixar conexões abertas ao fim dos testes; a fábrica dos clientes ficou em `src/storage/s3-client.factory.ts`.
+  - Para os próximos SIs: no MinIO, `ListMultipartUploads` exige o nome exato do objeto como prefixo. O helper `src/test/storage.ts` e as verificações de "não resta multipart upload" precisam listar por chave, não pelo bucket inteiro.
+  - O `Last sync` das seis specs em `nestjs-project/specs/` foi recarimbado depois da edição do plano; a mudança não toca nenhum SI de controller, então o conteúdo das specs não mudou.
+  - Fora de escopo: o `context.md` da fase está desatualizado em relação ao documento de decisões (revisão da TD-05) e ao guia de testes.
 
 ### SI-03.4 — StorageService: multipart, objetos e URLs assinadas
 - **Status:** pending

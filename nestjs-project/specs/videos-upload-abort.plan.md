@@ -22,7 +22,7 @@ target_file: test/videos-upload-abort.e2e-spec.ts
 
 **Covers AC:** #1
 **Source:** auto
-**Last sync:** 2026-12-10T01:51:27Z
+**Last sync:** 2026-12-10T02:38:01Z
 
 **Steps:**
   1. O dono cria um vídeo e faz `DELETE /videos/:publicId/upload`
@@ -37,7 +37,7 @@ target_file: test/videos-upload-abort.e2e-spec.ts
 
 **Covers AC:** #2
 **Source:** auto
-**Last sync:** 2026-12-10T01:51:27Z
+**Last sync:** 2026-12-10T02:38:01Z
 
 **Steps:**
   1. O dono cria um vídeo, pede a URL da parte 1 e envia 1024 bytes com `PUT`; o teste guarda o `id` interno e o `upload_id` da linha
@@ -53,7 +53,7 @@ target_file: test/videos-upload-abort.e2e-spec.ts
 
 **Covers AC:** #3
 **Source:** auto
-**Last sync:** 2026-12-10T01:51:27Z
+**Last sync:** 2026-12-10T02:38:01Z
 
 **Steps:**
   1. O dono cria três vídeos e o teste atualiza as linhas para `status = 'processing'`, `'ready'` e `'error'`, respectivamente
@@ -68,7 +68,7 @@ target_file: test/videos-upload-abort.e2e-spec.ts
 
 **Covers AC:** #4
 **Source:** auto
-**Last sync:** 2026-12-10T01:51:27Z
+**Last sync:** 2026-12-10T02:38:01Z
 
 **Steps:**
   1. O usuário A cria um vídeo; o usuário B, autenticado, faz `DELETE /videos/:publicId/upload`

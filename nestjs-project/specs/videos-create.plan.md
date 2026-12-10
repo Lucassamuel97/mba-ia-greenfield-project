@@ -22,7 +22,7 @@ target_file: test/videos-create.e2e-spec.ts
 
 **Covers AC:** #1, #2
 **Source:** auto
-**Last sync:** 2026-12-10T01:51:27Z
+**Last sync:** 2026-12-10T02:38:01Z
 
 **Steps:**
   1. `POST /videos` com Bearer token válido e body `{ filename: "Minha Aula.mp4", content_type: "video/mp4", size_bytes: 150000000 }`
@@ -39,7 +39,7 @@ target_file: test/videos-create.e2e-spec.ts
 
 **Covers AC:** #3
 **Source:** auto
-**Last sync:** 2026-12-10T01:51:27Z
+**Last sync:** 2026-12-10T02:38:01Z
 
 **Steps:**
   1. `POST /videos` com Bearer token válido e body válido
@@ -52,7 +52,7 @@ target_file: test/videos-create.e2e-spec.ts
 
 **Covers AC:** #4
 **Source:** auto
-**Last sync:** 2026-12-10T01:51:27Z
+**Last sync:** 2026-12-10T02:38:01Z
 
 **Steps:**
   1. `POST /videos` com Bearer token válido e body `{ filename: "clip.mov", content_type: "video/quicktime", size_bytes: 1024 }`
@@ -65,7 +65,7 @@ target_file: test/videos-create.e2e-spec.ts
 
 **Covers AC:** #5
 **Source:** auto
-**Last sync:** 2026-12-10T01:51:27Z
+**Last sync:** 2026-12-10T02:38:01Z
 
 **Steps:**
   1. `POST /videos` com Bearer token válido e body `{ filename: "grande.mp4", content_type: "video/mp4", size_bytes: 10737418241 }`
@@ -80,7 +80,7 @@ target_file: test/videos-create.e2e-spec.ts
 
 **Covers AC:** #6
 **Source:** auto
-**Last sync:** 2026-12-10T01:51:27Z
+**Last sync:** 2026-12-10T02:38:01Z
 
 **Steps:**
   1. `POST /videos` com Bearer token válido e body sem `filename`
@@ -91,7 +91,7 @@ target_file: test/videos-create.e2e-spec.ts
 
 **Covers AC:** #7
 **Source:** auto
-**Last sync:** 2026-12-10T01:51:27Z
+**Last sync:** 2026-12-10T02:38:01Z
 
 **Steps:**
   1. `POST /videos` sem header `Authorization` e com body válido
@@ -103,7 +103,7 @@ target_file: test/videos-create.e2e-spec.ts
 
 **Covers AC:** #8
 **Source:** auto
-**Last sync:** 2026-12-10T01:51:27Z
+**Last sync:** 2026-12-10T02:38:01Z
 
 **Steps:**
   1. O mesmo usuário faz `POST /videos` duas vezes com o mesmo body válido
