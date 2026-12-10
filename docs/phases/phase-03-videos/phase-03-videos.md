@@ -201,7 +201,7 @@ Entregar a base de backend para upload e processamento de vídeos — serviço d
 ### SI-03.7 — Endpoint POST /videos
 
 **Route:** POST /videos
-**Test Specs:** _pending /plan-test-specs_
+**Test Specs:** see `nestjs-project/specs/videos-create.plan.md`
 **Authorization:** Authenticated — qualquer usuário autenticado, sempre no próprio canal
 
 **Description:** Entregar a criação do rascunho do vídeo com o início do multipart upload, primeiro passo do fluxo de upload, conforme `### API Contracts` → `POST /videos`.
@@ -244,7 +244,7 @@ Os cenários E2E deste endpoint ficam na spec gerada por `/plan-test-specs`.
 ### SI-03.8 — Endpoint GET /videos/:publicId
 
 **Route:** GET /videos/:publicId
-**Test Specs:** _pending /plan-test-specs_
+**Test Specs:** see `nestjs-project/specs/videos-get.plan.md`
 **Authorization:** Owner — dono do canal do vídeo; os demais recebem `404`
 
 **Description:** Entregar a consulta do estado do vídeo pelo dono e a busca com verificação de posse que todos os outros endpoints de `/videos/:publicId` reutilizam, conforme `### API Contracts` → `GET /videos/:publicId`.
@@ -279,7 +279,7 @@ Os cenários E2E deste endpoint ficam na spec gerada por `/plan-test-specs`.
 ### SI-03.9 — Endpoints de partes do upload: assinar URLs e listar partes
 
 **Route:** POST /videos/:publicId/upload/part-urls, GET /videos/:publicId/upload/parts
-**Test Specs:** _pending /plan-test-specs_
+**Test Specs:** see `nestjs-project/specs/videos-upload-parts.plan.md`
 **Authorization:** Owner — dono do canal do vídeo; os demais recebem `404`
 
 **Description:** Entregar a assinatura das URLs de envio das partes e a listagem das partes já armazenadas, que juntas permitem ao cliente enviar o arquivo direto ao storage e retomar um upload interrompido, conforme `### API Contracts`.
@@ -318,7 +318,7 @@ Os cenários E2E destes endpoints ficam na spec gerada por `/plan-test-specs`.
 ### SI-03.10 — Endpoint POST /videos/:publicId/upload/complete
 
 **Route:** POST /videos/:publicId/upload/complete
-**Test Specs:** _pending /plan-test-specs_
+**Test Specs:** see `nestjs-project/specs/videos-upload-complete.plan.md`
 **Authorization:** Owner — dono do canal do vídeo; os demais recebem `404`
 
 **Description:** Entregar a conclusão do upload: verificar o tamanho real, fechar o multipart upload, levar o vídeo a `processing` e enfileirar o processamento de forma segura para repetição, conforme `### API Contracts` → `POST /videos/:publicId/upload/complete`.
@@ -358,7 +358,7 @@ Os cenários E2E deste endpoint ficam na spec gerada por `/plan-test-specs`.
 ### SI-03.11 — Endpoint DELETE /videos/:publicId/upload
 
 **Route:** DELETE /videos/:publicId/upload
-**Test Specs:** _pending /plan-test-specs_
+**Test Specs:** see `nestjs-project/specs/videos-upload-abort.plan.md`
 **Authorization:** Owner — dono do canal do vídeo; os demais recebem `404`
 
 **Description:** Entregar o cancelamento de um upload em andamento, que descarta as partes já enviadas e apaga o rascunho, conforme `### API Contracts` → `DELETE /videos/:publicId/upload`.
@@ -492,7 +492,7 @@ Os cenários E2E deste endpoint ficam na spec gerada por `/plan-test-specs`.
 ### SI-03.15 — Endpoints de reprodução e download
 
 **Route:** GET /videos/:publicId/playback-url, GET /videos/:publicId/download-url
-**Test Specs:** _pending /plan-test-specs_
+**Test Specs:** see `nestjs-project/specs/videos-media-urls.plan.md`
 **Authorization:** Owner — dono do canal do vídeo; os demais recebem `404`
 
 **Description:** Entregar as URLs assinadas de curta duração para reproduzir e baixar o vídeo processado, servidas direto pelo storage, conforme `### API Contracts`.
