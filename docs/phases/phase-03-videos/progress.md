@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 4/16 completed
+**SIs:** 5/16 completed
 
 ### SI-03.1 — Infra: storage, Redis e FFmpeg no ambiente Docker
 - **Status:** completed
@@ -49,9 +49,16 @@
   - O `StorageModule` passou a exportar o `StorageService`.
 
 ### SI-03.5 — Entidade Video e migration
-- **Status:** pending
-- **Tests:** no tests
-- **Observations:** none
+- **Status:** completed
+- **Tests:** 10 passing (`src/videos/entities/video.entity.integration-spec.ts` — 8; `src/database/migrations.integration-spec.ts` — 2); os dez arquivos de teste existentes que receberam `Video` na lista de entidades também passam (63 testes)
+- **Observations:**
+  - **Deadlock no teste das migrations, corrigido.** O `beforeAll` apagava as tabelas em paralelo (`Promise.all`, código anterior a esta fase); com a chave estrangeira nova entre `videos` e `channels`, dois `DROP TABLE ... CASCADE` entraram em deadlock na primeira execução, deixaram o banco compartilhado sem as tabelas e derrubaram as outras suítes. O teste agora apaga uma tabela por vez. O banco foi reparado pela própria suíte e terminou com as três migrations aplicadas.
+  - Além do plano: dez arquivos de teste existentes (`auth`, `users`, `channels`) passaram a incluir `Video` na lista de entidades do data source. É consequência do lado inverso `videos` em `Channel`: o TypeORM exige a entidade relacionada na lista.
+  - Fora de escopo (sugestão de tarefa): essa lista de entidades está repetida em onze arquivos de teste; uma lista única em `src/test/` evitaria editar todos a cada entidade nova.
+  - A migration foi gerada pela CLI (`1796871731753-CreateVideos`) e apenas formatada com o Prettier; o SQL não foi editado.
+  - `failure_reason` ficou como `varchar` simples na entidade; os valores `INVALID_MEDIA` e `PROCESSING_FAILED` entram como constantes no SI que os grava.
+  - O teste de compilação do `VideosModule` está previsto no SI-03.7, não neste.
+  - As suítes que usam `synchronize` e a CLI de migrations imprimem um aviso de depreciação do driver `pg` (`client.query()` com consulta em andamento). Não verifiquei se o aviso já aparecia antes deste SI.
 
 ### SI-03.6 — Fila de processamento: conexão BullMQ e produtor
 - **Status:** pending
