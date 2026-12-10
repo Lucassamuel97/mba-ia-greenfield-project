@@ -37,47 +37,42 @@ How each external system is handled in tests. These strategies were confirmed wi
 
 ---
 
-## Object Storage — Local Filesystem
+## Object Storage — Real S3-Compatible Server (Docker)
 
-**Strategy:** Local filesystem storage in development and tests. S3 in production.
+**Strategy:** Real S3-compatible server via the Docker storage service in `compose.yaml`. AWS S3 in production. The same S3 client code runs against both — there is no filesystem adapter.
+
+**Why not a filesystem adapter:** presigned URLs, multipart uploads and `Range` requests (`206 Partial Content`) are S3 behaviors that do not exist on a filesystem. A second driver used only in tests would leave exactly those behaviors untested, and it would never run in production (decided in `phase-03-videos/TD-18`).
 
 **Approach:**
-- The storage layer should use an abstraction (e.g., `StorageService` interface) that allows switching between local filesystem and S3
-- In tests, use the local filesystem adapter — no mocking needed
-- Use a temporary directory for test uploads: `os.tmpdir()` or a dedicated `test-uploads/` directory
-- Clean up test files in `afterAll`
+- Integration and E2E tests talk to the real storage server — do not mock the S3 client
+- Unit tests mock the storage collaborator (the injected storage service), per the mock boundary principle
+- Use buckets dedicated to tests, never the development buckets; empty and remove them at the end of each suite (`afterAll`)
+- Keep bucket setup and cleanup in a shared helper under `src/test/`, as done for the database (`create-test-data-source.ts`) and email (`mailpit.ts`)
+- Prove a presigned URL by making a real HTTP request to it — asserting that a URL string came back proves nothing
+- Suites run serially (`maxWorkers: 1`), so they can share one storage server
 
-**Setup pattern:**
+**Client settings that matter against an S3-compatible server:**
+- `endpoint` pointing at the Compose service name (never `localhost` from inside a container)
+- `forcePathStyle: true` — the bucket goes in the URL path instead of the hostname
+- `requestChecksumCalculation: 'WHEN_REQUIRED'` — the SDK's default checksums can be rejected by S3-compatible servers and by presigned uploads
+
+**Integration test** (method names are illustrative):
 ```typescript
-// In test module setup
-{
-  provide: 'STORAGE_CONFIG',
-  useValue: {
-    driver: 'local',
-    basePath: path.join(os.tmpdir(), 'streamtube-test-uploads'),
-  },
-}
-```
-
-**Integration test:**
-```typescript
-import * as fs from 'fs';
-import * as path from 'path';
-import * as os from 'os';
-
 describe('StorageService (integration)', () => {
-  const testDir = path.join(os.tmpdir(), 'streamtube-test-uploads');
+  // test buckets are created in beforeAll and removed in afterAll by the shared helper
 
-  afterAll(() => {
-    fs.rmSync(testDir, { recursive: true, force: true });
-  });
+  it('should upload through a presigned URL and read a byte range back', async () => {
+    const uploadUrl = await storageService.presignUpload(key);
+    const put = await fetch(uploadUrl, {
+      method: 'PUT',
+      body: Buffer.from('test content'),
+    });
+    expect(put.status).toBe(200);
 
-  it('should upload and retrieve a file', async () => {
-    const buffer = Buffer.from('test content');
-    const key = await storageService.upload(buffer, 'test.txt');
-
-    const retrieved = await storageService.get(key);
-    expect(retrieved.toString()).toBe('test content');
+    const downloadUrl = await storageService.presignDownload(key);
+    const get = await fetch(downloadUrl, { headers: { Range: 'bytes=0-3' } });
+    expect(get.status).toBe(206);
+    expect(await get.text()).toBe('test');
   });
 });
 ```
