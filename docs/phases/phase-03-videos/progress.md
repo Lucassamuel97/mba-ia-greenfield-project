@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 1/16 completed
+**SIs:** 2/16 completed
 
 ### SI-03.1 — Infra: storage, Redis e FFmpeg no ambiente Docker
 - **Status:** completed
@@ -15,9 +15,14 @@
   - A atualização da seção de storage do guia de testes, exigida pela revisão de 2026-12-09 da TD-18 antes do `/implement`, já está nesta branch: commit `7303deb`, PR #3, por edição direta, sem tarefa em `docs/tasks/`. O guia agora manda testar storage contra o servidor S3 real do Compose, em linha com a TD-18.
 
 ### SI-03.2 — Configuração de storage, fila e limites de upload
-- **Status:** pending
-- **Tests:** no tests
-- **Observations:** none
+- **Status:** completed
+- **Tests:** 15 passing (`src/config/env.validation.integration-spec.ts`)
+- **Observations:**
+  - `S3_ACCESS_KEY_ID` e `S3_SECRET_ACCESS_KEY` passam a ser obrigatórias: quem já tem um `.env` precisa acrescentá-las, senão a aplicação e os testes que sobem o `AppModule` não iniciam. O `.env` local desta máquina recebeu as duas chaves (credenciais do MinIO do Compose) e `S3_PUBLIC_ENDPOINT=http://localhost:9100`.
+  - O `.env.example` também documenta `MINIO_API_PORT` e `MINIO_CONSOLE_PORT`, pendentes do SI-03.1.
+  - Além do que o plano lista, o schema limita a validade das URLs assinadas a 604800 segundos (7 dias, o máximo de uma assinatura SigV4) e exige que os endpoints sejam URLs.
+  - O `requiredEnv` do teste existente ganhou as duas chaves de S3; sem isso os quatro testes de `SWAGGER_ENABLED` passariam a falhar.
+  - `ConfigModule.forRoot` é assíncrono no `@nestjs/config` 4.0.3: a falha de validação chega como promise rejeitada, não como erro síncrono (1 tentativa de correção no teste de bootstrap).
 
 ### SI-03.3 — StorageModule: clientes S3 e bootstrap dos buckets
 - **Status:** pending
