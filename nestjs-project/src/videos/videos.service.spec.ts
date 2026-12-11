@@ -972,4 +972,104 @@ describe('VideosService', () => {
       expect(videoProcessingProducer.enqueue).not.toHaveBeenCalled();
     });
   });
+
+  describe('abortUpload', () => {
+    const PUBLIC_ID = 'abcDEF12345';
+    const VIDEO_ID = 'video-id';
+
+    function givenOwnedVideo(overrides: Partial<Video> = {}): Video {
+      const video = Object.assign(new Video(), {
+        id: VIDEO_ID,
+        public_id: PUBLIC_ID,
+        status: VideoStatus.DRAFT,
+        upload_id: UPLOAD_ID,
+        ...overrides,
+      });
+      ownedVideoQuery.getOne.mockResolvedValue(video);
+      return video;
+    }
+
+    beforeEach(() => {
+      storageService.abortMultipartUpload.mockResolvedValue(undefined);
+      videoRepository.delete.mockResolvedValue({ affected: 1 });
+    });
+
+    it('should abort the upload in storage and then delete the draft', async () => {
+      givenOwnedVideo();
+
+      await service.abortUpload(USER_ID, PUBLIC_ID);
+
+      expect(storageService.abortMultipartUpload).toHaveBeenCalledWith(
+        `${VIDEO_ID}/original`,
+        UPLOAD_ID,
+      );
+      expect(videoRepository.delete).toHaveBeenCalledWith({
+        id: VIDEO_ID,
+        status: VideoStatus.DRAFT,
+      });
+      expect(
+        storageService.abortMultipartUpload.mock.invocationCallOrder[0],
+      ).toBeLessThan(videoRepository.delete.mock.invocationCallOrder[0]);
+    });
+
+    it('should still delete the draft when the storage no longer has the upload', async () => {
+      givenOwnedVideo();
+      storageService.abortMultipartUpload.mockRejectedValue(
+        new StorageUploadNotFoundError(),
+      );
+
+      await expect(
+        service.abortUpload(USER_ID, PUBLIC_ID),
+      ).resolves.toBeUndefined();
+
+      expect(videoRepository.delete).toHaveBeenCalledWith({
+        id: VIDEO_ID,
+        status: VideoStatus.DRAFT,
+      });
+    });
+
+    it('should keep the draft when the storage fails for another reason', async () => {
+      givenOwnedVideo();
+      const storageDown = new Error('storage is down');
+      storageService.abortMultipartUpload.mockRejectedValue(storageDown);
+
+      await expect(service.abortUpload(USER_ID, PUBLIC_ID)).rejects.toBe(
+        storageDown,
+      );
+
+      expect(videoRepository.delete).not.toHaveBeenCalled();
+    });
+
+    it.each([VideoStatus.PROCESSING, VideoStatus.READY, VideoStatus.ERROR])(
+      'should refuse a video in status %s without touching storage or database',
+      async (status) => {
+        givenOwnedVideo({ status, upload_id: null });
+
+        await expect(
+          service.abortUpload(USER_ID, PUBLIC_ID),
+        ).rejects.toBeInstanceOf(UploadNotInProgressException);
+
+        expect(storageService.abortMultipartUpload).not.toHaveBeenCalled();
+        expect(videoRepository.delete).not.toHaveBeenCalled();
+      },
+    );
+
+    it('should report the upload as not in progress when the video left the draft status meanwhile', async () => {
+      givenOwnedVideo();
+      videoRepository.delete.mockResolvedValue({ affected: 0 });
+
+      await expect(
+        service.abortUpload(USER_ID, PUBLIC_ID),
+      ).rejects.toBeInstanceOf(UploadNotInProgressException);
+    });
+
+    it('should report a video the user does not own as not found', async () => {
+      await expect(
+        service.abortUpload(USER_ID, PUBLIC_ID),
+      ).rejects.toBeInstanceOf(VideoNotFoundException);
+
+      expect(storageService.abortMultipartUpload).not.toHaveBeenCalled();
+      expect(videoRepository.delete).not.toHaveBeenCalled();
+    });
+  });
 });

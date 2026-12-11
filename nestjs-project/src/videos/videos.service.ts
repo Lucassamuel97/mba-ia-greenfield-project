@@ -245,6 +245,35 @@ export class VideosService {
   }
 
   /**
+   * Cancels the upload of a draft: discards the parts already stored and
+   * deletes the draft.
+   */
+  async abortUpload(userId: string, publicId: string): Promise<void> {
+    const video = await this.findOwnedDraft(userId, publicId);
+
+    try {
+      await this.storageService.abortMultipartUpload(
+        originalObjectKey(video.id),
+        video.upload_id,
+      );
+    } catch (error) {
+      // An upload the storage no longer has leaves nothing to discard.
+      if (!(error instanceof StorageUploadNotFoundError)) {
+        throw error;
+      }
+    }
+
+    const { affected } = await this.videoRepository.delete({
+      id: video.id,
+      status: VideoStatus.DRAFT,
+    });
+    if (!affected) {
+      // The video left the draft status while this request was running.
+      throw new UploadNotInProgressException();
+    }
+  }
+
+  /**
    * Finds a video by its public id, as long as it belongs to the channel of
    * the given user. A video of another channel is reported exactly like one
    * that does not exist, so nobody learns that it exists.

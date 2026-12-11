@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 10/16 completed
+**SIs:** 11/16 completed
 
 ### SI-03.1 — Infra: storage, Redis e FFmpeg no ambiente Docker
 - **Status:** completed
@@ -126,9 +126,13 @@
   - A API agora conecta na fila `video-processing` ao subir. As suítes que sobem o `AppModule` sem trocar a configuração (`auth`, `swagger`, `app`, `openapi-export`) usam o prefixo de desenvolvimento, mas não publicam jobs.
 
 ### SI-03.11 — Endpoint DELETE /videos/:publicId/upload
-- **Status:** pending
-- **Tests:** no tests
-- **Observations:** none
+- **Status:** completed
+- **Tests:** 98 passing (`src/videos/videos.service.spec.ts` — 71, sendo 8 novos; `src/videos/videos.service.integration-spec.ts` — 23, sendo 4 novos; `test/videos-upload-abort.e2e-spec.ts` — 4)
+- **Observations:**
+  - Os dois comportamentos do storage para um upload que já não existe estão tratados como "já cancelado", como pedia a observação do SI-03.4: o MinIO responde sucesso ao abort (teste de integração com o storage real) e o AWS S3 responde `NoSuchUpload`, que o service ignora (teste unitário com o storage simulado). O caminho do AWS S3 não foi exercitado contra um servidor real.
+  - **Escolha além do plano:** a remoção da linha é condicional ao status `draft`. Se o vídeo saiu de `draft` enquanto a requisição rodava (uma conclusão simultânea), nada é apagado e a resposta é `409 UPLOAD_NOT_IN_PROGRESS`.
+  - **Não tratado nem verificado:** se uma conclusão monta o objeto no storage e o cancelamento apaga o rascunho antes de ela gravar o status, o objeto `{id}/original` fica órfão no bucket (a conclusão responde `404`). Nenhum teste dispara as duas requisições ao mesmo tempo, e a fase não tem limpeza de objetos órfãos.
+  - Falha do storage diferente de "upload inexistente" interrompe o cancelamento e mantém o rascunho, para o cliente poder repetir.
 
 ### SI-03.12 — MediaModule: wrapper tipado de ffprobe e ffmpeg
 - **Status:** pending

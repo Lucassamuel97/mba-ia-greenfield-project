@@ -525,4 +525,88 @@ describe('VideosService (integration)', () => {
       expect(await queue.getJob(draft.id)).toBeDefined();
     });
   });
+
+  describe('abortUpload', () => {
+    it('should discard the parts already sent and delete the draft', async () => {
+      const { user } = await createUserWithChannel();
+      const created = await videosService.create(
+        user.id,
+        makeDto({ size_bytes: 1024 }),
+      );
+      const signed = await videosService.signUploadParts(
+        user.id,
+        created.public_id,
+        [1],
+      );
+      const sent = await fetch(signed.parts[0].url, {
+        method: 'PUT',
+        body: Buffer.alloc(1024, 7),
+      });
+      expect(sent.status).toBe(200);
+      const draft = await videoRepository.findOneByOrFail({
+        public_id: created.public_id,
+      });
+      const key = originalObjectKey(draft.id);
+
+      await videosService.abortUpload(user.id, created.public_id);
+
+      expect(
+        await videoRepository.findOneBy({ public_id: created.public_id }),
+      ).toBeNull();
+      await expect(
+        storageService.listParts(key, draft.upload_id!),
+      ).rejects.toBeInstanceOf(StorageUploadNotFoundError);
+      expect(await storageService.objectExists(key)).toBe(false);
+    });
+
+    it('should delete the draft even when its upload was already aborted in storage', async () => {
+      const { user } = await createUserWithChannel();
+      const created = await videosService.create(user.id, makeDto());
+      const draft = await videoRepository.findOneByOrFail({
+        public_id: created.public_id,
+      });
+      await storageService.abortMultipartUpload(
+        originalObjectKey(draft.id),
+        draft.upload_id!,
+      );
+
+      await videosService.abortUpload(user.id, created.public_id);
+
+      expect(await videoRepository.count()).toBe(0);
+    });
+
+    it('should leave the other videos of the user untouched', async () => {
+      const { user } = await createUserWithChannel();
+      const cancelled = await videosService.create(user.id, makeDto());
+      const kept = await videosService.create(user.id, makeDto());
+
+      await videosService.abortUpload(user.id, cancelled.public_id);
+
+      const remaining = await videoRepository.find();
+      expect(remaining.map((video) => video.public_id)).toEqual([
+        kept.public_id,
+      ]);
+      expect(
+        await storageService.listParts(
+          originalObjectKey(remaining[0].id),
+          remaining[0].upload_id!,
+        ),
+      ).toEqual([]);
+    });
+
+    it('should refuse a video that already left the draft status and keep it', async () => {
+      const { user } = await createUserWithChannel();
+      const created = await videosService.create(user.id, makeDto());
+      await videoRepository.update(
+        { public_id: created.public_id },
+        { status: VideoStatus.READY },
+      );
+
+      await expect(
+        videosService.abortUpload(user.id, created.public_id),
+      ).rejects.toBeInstanceOf(UploadNotInProgressException);
+
+      expect(await videoRepository.count()).toBe(1);
+    });
+  });
 });

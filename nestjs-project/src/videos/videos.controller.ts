@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   HttpStatus,
@@ -247,5 +248,45 @@ export class VideosController {
     @Body() dto: CompleteUploadDto,
   ): Promise<VideoResponseDto> {
     return this.videosService.completeUpload(user.sub, publicId, dto.parts);
+  }
+
+  @Delete(':publicId/upload')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiBearerAuth('access-token')
+  @ApiOperation({
+    summary: 'Cancel the upload',
+    description:
+      'Cancels the upload in progress of a draft: the parts already sent are discarded from storage and the draft is deleted.',
+  })
+  @ApiParam({
+    name: 'publicId',
+    description: 'Public id of the video (11 URL-safe characters)',
+    example: 'dQw4w9WgXcQ',
+  })
+  @ApiResponse({
+    status: 204,
+    description: 'Upload cancelled and draft deleted',
+  })
+  @ApiResponse({
+    status: 401,
+    description: 'Missing or invalid access token',
+    schema: { $ref: getSchemaPath(ApiErrorEnvelope) },
+  })
+  @ApiResponse({
+    status: 404,
+    description:
+      'No video has this public id, or it belongs to another channel',
+    schema: { $ref: getSchemaPath(ApiErrorEnvelope) },
+  })
+  @ApiResponse({
+    status: 409,
+    description: 'The video is not a draft, so no upload is in progress',
+    schema: { $ref: getSchemaPath(ApiErrorEnvelope) },
+  })
+  async abortUpload(
+    @CurrentUser() user: JwtPayload,
+    @Param('publicId') publicId: string,
+  ): Promise<void> {
+    await this.videosService.abortUpload(user.sub, publicId);
   }
 }
