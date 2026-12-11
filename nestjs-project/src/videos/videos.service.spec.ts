@@ -1,4 +1,5 @@
 import { Test } from '@nestjs/testing';
+import { getRepositoryToken } from '@nestjs/typeorm';
 import { DataSource, QueryFailedError } from 'typeorm';
 import { ChannelsService } from '../channels/channels.service';
 import type { Channel } from '../channels/entities/channel.entity';
@@ -135,6 +136,7 @@ describe('VideosService', () => {
       providers: [
         VideosService,
         { provide: DataSource, useValue: dataSource },
+        { provide: getRepositoryToken(Video), useValue: {} },
         { provide: StorageService, useValue: storageService },
         { provide: ChannelsService, useValue: channelsService },
         {

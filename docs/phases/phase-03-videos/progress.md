@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 7/16 completed
+**SIs:** 8/16 completed
 
 ### SI-03.1 — Infra: storage, Redis e FFmpeg no ambiente Docker
 - **Status:** completed
@@ -88,9 +88,14 @@
   - O aviso de depreciação do driver `pg` continua aparecendo nas suítes que usam `synchronize`; já aparecia no SI-03.5.
 
 ### SI-03.8 — Endpoint GET /videos/:publicId
-- **Status:** pending
-- **Tests:** no tests
-- **Observations:** none
+- **Status:** completed
+- **Tests:** 15 passing (`src/videos/videos.service.integration-spec.ts` — 11, sendo 4 novos de `findOwnedByPublicId`; `test/videos-get.e2e-spec.ts` — 4). Também passam `src/videos/videos.service.spec.ts` (29), `src/videos/videos.module.spec.ts` (1) e `test/videos-create.e2e-spec.ts` (7), afetados pela mudança no construtor do service
+- **Observations:**
+  - O `VideosService` passou a injetar o repositório de `Video` (`@InjectRepository`); a busca com posse é um único `SELECT` com `INNER JOIN` no canal, filtrando por `public_id` e pelo usuário. O teste unitário do SI-03.7 ganhou o provider do repositório.
+  - O parâmetro `publicId` não é validado na rota: qualquer valor que não corresponda a um vídeo do usuário responde `404 VIDEO_NOT_FOUND`, inclusive valores com mais de 11 caracteres.
+  - Além da tabela de testes: um caso de integração para usuário sem canal (também `VideoNotFoundException`).
+  - O helper `test/support/video-test-app.ts` ganhou `createDraftVideo` e os tipos de corpo de resposta, para os E2E seguintes. O `test/videos-create.e2e-spec.ts` do SI-03.7 continua com as próprias declarações, sem alteração.
+  - No cenário do thumbnail, o E2E grava o JPEG direto no bucket de teste e confere que a `thumbnail_url` devolve `200`, `Content-Type: image/jpeg` e os mesmos bytes, sem autenticação.
 
 ### SI-03.9 — Endpoints de partes do upload: assinar URLs e listar partes
 - **Status:** pending

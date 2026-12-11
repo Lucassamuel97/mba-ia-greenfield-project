@@ -7,6 +7,7 @@ import { VerificationToken } from '../auth/entities/verification-token.entity';
 import { Channel } from '../channels/entities/channel.entity';
 import storageConfig from '../config/storage.config';
 import videosConfig from '../config/videos.config';
+import { VideoNotFoundException } from '../common/exceptions/domain.exception';
 import { originalObjectKey } from '../storage/storage.constants';
 import { StorageUploadNotFoundError } from '../storage/storage.errors';
 import { StorageService } from '../storage/storage.service';
@@ -235,6 +236,67 @@ describe('VideosService (integration)', () => {
       await expect(
         storageService.listParts(key, uploadId),
       ).rejects.toBeInstanceOf(StorageUploadNotFoundError);
+    });
+  });
+
+  describe('findOwnedByPublicId', () => {
+    it('should return the video to the owner of its channel', async () => {
+      const { user, channel } = await createUserWithChannel();
+      const created = await videosService.create(user.id, makeDto());
+      const other = await videosService.create(
+        user.id,
+        makeDto({ filename: 'Outra.webm', content_type: 'video/webm' }),
+      );
+
+      const video = await videosService.findOwnedByPublicId(
+        user.id,
+        created.public_id,
+      );
+
+      expect(video).toBeInstanceOf(Video);
+      expect(video.public_id).toBe(created.public_id);
+      expect(video.public_id).not.toBe(other.public_id);
+      expect(video.channel_id).toBe(channel.id);
+      expect(video.title).toBe('Minha Aula');
+      expect(video.declared_size_bytes).toBe(150_000_000);
+      expect(video.upload_id).toEqual(expect.any(String));
+    });
+
+    it('should report the video of another user as not found', async () => {
+      const owner = await createUserWithChannel();
+      const stranger = await createUserWithChannel();
+      const created = await videosService.create(owner.user.id, makeDto());
+
+      await expect(
+        videosService.findOwnedByPublicId(stranger.user.id, created.public_id),
+      ).rejects.toBeInstanceOf(VideoNotFoundException);
+    });
+
+    it('should report a public id that does not exist as not found', async () => {
+      const { user } = await createUserWithChannel();
+      await videosService.create(user.id, makeDto());
+
+      await expect(
+        videosService.findOwnedByPublicId(user.id, 'naoExiste00'),
+      ).rejects.toBeInstanceOf(VideoNotFoundException);
+    });
+
+    it('should report a user without a channel as not found', async () => {
+      const owner = await createUserWithChannel();
+      const created = await videosService.create(owner.user.id, makeDto());
+      const userWithoutChannel = await dataSource.getRepository(User).save(
+        dataSource.getRepository(User).create({
+          email: 'videos_svc_no_channel@example.com',
+          password: 'hashed',
+        }),
+      );
+
+      await expect(
+        videosService.findOwnedByPublicId(
+          userWithoutChannel.id,
+          created.public_id,
+        ),
+      ).rejects.toBeInstanceOf(VideoNotFoundException);
     });
   });
 });

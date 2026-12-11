@@ -1,10 +1,12 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { ConfigType } from '@nestjs/config';
+import { InjectRepository } from '@nestjs/typeorm';
 import { randomUUID } from 'node:crypto';
-import { DataSource, QueryFailedError } from 'typeorm';
+import { DataSource, QueryFailedError, Repository } from 'typeorm';
 import { ChannelsService } from '../channels/channels.service';
 import {
   UnsupportedVideoTypeException,
+  VideoNotFoundException,
   VideoTooLargeException,
 } from '../common/exceptions/domain.exception';
 import videosConfig from '../config/videos.config';
@@ -13,6 +15,7 @@ import { StorageService } from '../storage/storage.service';
 import type { CreateVideoDto } from './dto/create-video.dto';
 import {
   CreateVideoResponseDto,
+  VideoResponseDto,
   type VideoUploadPlanDto,
 } from './dto/video-response.dto';
 import { Video, VideoStatus } from './entities/video.entity';
@@ -62,6 +65,8 @@ export class VideosService {
 
   constructor(
     private readonly dataSource: DataSource,
+    @InjectRepository(Video)
+    private readonly videoRepository: Repository<Video>,
     private readonly storageService: StorageService,
     private readonly channelsService: ChannelsService,
     @Inject(videosConfig.KEY)
@@ -123,6 +128,30 @@ export class VideosService {
       this.thumbnailUrl(video),
       this.uploadPlan(dto.size_bytes),
     );
+  }
+
+  /** The current state of a video, for its owner. */
+  async getVideo(userId: string, publicId: string): Promise<VideoResponseDto> {
+    const video = await this.findOwnedByPublicId(userId, publicId);
+    return VideoResponseDto.fromVideo(video, this.thumbnailUrl(video));
+  }
+
+  /**
+   * Finds a video by its public id, as long as it belongs to the channel of
+   * the given user. A video of another channel is reported exactly like one
+   * that does not exist, so nobody learns that it exists.
+   */
+  async findOwnedByPublicId(userId: string, publicId: string): Promise<Video> {
+    const video = await this.videoRepository
+      .createQueryBuilder('video')
+      .innerJoin('video.channel', 'channel')
+      .where('video.public_id = :publicId', { publicId })
+      .andWhere('channel.user_id = :userId', { userId })
+      .getOne();
+    if (!video) {
+      throw new VideoNotFoundException();
+    }
+    return video;
   }
 
   /**

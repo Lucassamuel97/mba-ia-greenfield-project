@@ -117,3 +117,54 @@ export async function registerConfirmAndLogin(
 
   return (login.body as { access_token: string }).access_token;
 }
+
+export interface VideoResponseBody {
+  public_id: string;
+  title: string;
+  original_filename: string;
+  content_type: string;
+  status: string;
+  size_bytes: number;
+  duration_seconds: number | null;
+  width: number | null;
+  height: number | null;
+  video_codec: string | null;
+  audio_codec: string | null;
+  container_format: string | null;
+  bitrate: number | null;
+  frame_rate: number | null;
+  thumbnail_url: string | null;
+  failure_reason: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CreateVideoResponseBody extends VideoResponseBody {
+  upload: { part_size_bytes: number; part_count: number };
+}
+
+export interface ErrorResponseBody {
+  statusCode: number;
+  error: string;
+  message: string | string[];
+}
+
+export const VALID_CREATE_VIDEO_BODY = {
+  filename: 'Minha Aula.mp4',
+  content_type: 'video/mp4',
+  size_bytes: 150_000_000,
+};
+
+/** Creates a draft with `POST /videos` and returns the response body. */
+export async function createDraftVideo(
+  app: INestApplication<App>,
+  accessToken: string,
+  body: object = VALID_CREATE_VIDEO_BODY,
+): Promise<CreateVideoResponseBody> {
+  const res = await request(app.getHttpServer())
+    .post('/videos')
+    .set('Authorization', `Bearer ${accessToken}`)
+    .send(body)
+    .expect(201);
+  return res.body as CreateVideoResponseBody;
+}
