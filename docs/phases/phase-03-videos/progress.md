@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 14/16 completed
+**SIs:** 15/16 completed
 
 ### SI-03.1 — Infra: storage, Redis e FFmpeg no ambiente Docker
 - **Status:** completed
@@ -170,9 +170,14 @@
   - O serviço `video-worker` ficou em execução no Compose depois deste SI.
 
 ### SI-03.15 — Endpoints de reprodução e download
-- **Status:** pending
-- **Tests:** no tests
-- **Observations:** none
+- **Status:** completed
+- **Tests:** 122 passing (`src/videos/videos.service.spec.ts` — 80, sendo 9 novos; `src/videos/videos.service.integration-spec.ts` — 32, sendo 9 novos; `test/videos-media-urls.e2e-spec.ts` — 6; `test/videos-upload-abort.e2e-spec.ts` — 4, rodado por usar o helper alterado)
+- **Observations:**
+  - O `Content-Type` devolvido pelo storage é o declarado no upload porque o multipart upload já é criado com ele (SI-03.7); nada precisou mudar no storage.
+  - **Helper de E2E:** `createVideoTestApp` passou a aceitar a troca de configurações do storage. O cenário de expiração usa uma segunda instância da aplicação com validade de 1 s, criada no `beforeAll` junto com a principal, com a qual divide banco, buckets e segredo do JWT.
+  - **Expiração no teste de integração:** a validade de 1 s é obtida alterando o objeto de configuração do storage durante a chamada, e restaurando em seguida; não há um segundo módulo.
+  - Testes além da tabela: reprodução sem `Range` (arquivo inteiro, sem `Content-Disposition`), nome de arquivo com acento no `Content-Disposition`, instante de `expires_at` e vídeo de outro usuário.
+  - **Não verificado:** as URLs assinadas para o endpoint público real (`S3_PUBLIC_ENDPOINT`, o `localhost` visto pelo navegador) — nos testes o endpoint público é igual ao interno; a reprodução em um navegador ou player.
 
 ### SI-03.16 — Documentação e contrato OpenAPI exportado
 - **Status:** pending

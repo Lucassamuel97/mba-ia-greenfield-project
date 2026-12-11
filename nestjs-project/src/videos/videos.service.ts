@@ -9,6 +9,7 @@ import {
   UnsupportedVideoTypeException,
   UploadNotInProgressException,
   VideoNotFoundException,
+  VideoNotReadyException,
   VideoTooLargeException,
 } from '../common/exceptions/domain.exception';
 import videosConfig from '../config/videos.config';
@@ -20,6 +21,7 @@ import {
 import { StorageService } from '../storage/storage.service';
 import type { CompletedPartDto } from './dto/complete-upload.dto';
 import type { CreateVideoDto } from './dto/create-video.dto';
+import type { MediaUrlResponseDto } from './dto/media-url-response.dto';
 import type { UploadPartUrlsResponseDto } from './dto/upload-part-urls-response.dto';
 import type { UploadPartsResponseDto } from './dto/upload-parts-response.dto';
 import {
@@ -274,6 +276,31 @@ export class VideosService {
   }
 
   /**
+   * A short-lived URL that plays a processed video straight from storage.
+   * The storage server answers `Range` requests, so a player can seek
+   * without downloading the whole file.
+   */
+  async getPlaybackUrl(
+    userId: string,
+    publicId: string,
+  ): Promise<MediaUrlResponseDto> {
+    const video = await this.findOwnedReady(userId, publicId);
+    return this.signMediaUrl(video);
+  }
+
+  /**
+   * A short-lived URL that downloads a processed video: the same file as
+   * the playback URL, served to be saved under its original name.
+   */
+  async getDownloadUrl(
+    userId: string,
+    publicId: string,
+  ): Promise<MediaUrlResponseDto> {
+    const video = await this.findOwnedReady(userId, publicId);
+    return this.signMediaUrl(video, video.original_filename);
+  }
+
+  /**
    * Finds a video by its public id, as long as it belongs to the channel of
    * the given user. A video of another channel is reported exactly like one
    * that does not exist, so nobody learns that it exists.
@@ -289,6 +316,33 @@ export class VideosService {
       throw new VideoNotFoundException();
     }
     return video;
+  }
+
+  /** The owned video, as long as it has been processed. */
+  private async findOwnedReady(
+    userId: string,
+    publicId: string,
+  ): Promise<Video> {
+    const video = await this.findOwnedByPublicId(userId, publicId);
+    if (video.status !== VideoStatus.READY) {
+      throw new VideoNotReadyException();
+    }
+    return video;
+  }
+
+  /** Signs a URL the client uses to read the original file of a video. */
+  private async signMediaUrl(
+    video: Video,
+    downloadFilename?: string,
+  ): Promise<MediaUrlResponseDto> {
+    const { url, expiresAt } = await this.storageService.presignDownload(
+      originalObjectKey(video.id),
+      {
+        audience: 'client',
+        ...(downloadFilename !== undefined && { filename: downloadFilename }),
+      },
+    );
+    return { url, expires_at: expiresAt };
   }
 
   /** The owned video, as long as its upload is still in progress. */

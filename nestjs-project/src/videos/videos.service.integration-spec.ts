@@ -13,6 +13,7 @@ import videosConfig from '../config/videos.config';
 import {
   UploadNotInProgressException,
   VideoNotFoundException,
+  VideoNotReadyException,
 } from '../common/exceptions/domain.exception';
 import { originalObjectKey } from '../storage/storage.constants';
 import { StorageUploadNotFoundError } from '../storage/storage.errors';
@@ -607,6 +608,160 @@ describe('VideosService (integration)', () => {
       ).rejects.toBeInstanceOf(UploadNotInProgressException);
 
       expect(await videoRepository.count()).toBe(1);
+    });
+  });
+
+  describe('getPlaybackUrl and getDownloadUrl', () => {
+    // 1024 bytes that differ from one another, to tell ranges apart.
+    const CONTENT = Buffer.alloc(1024);
+    CONTENT.forEach((_, index) => {
+      CONTENT[index] = index % 251;
+    });
+
+    /** A video in `ready` whose original holds `CONTENT`. */
+    async function createReadyVideo(
+      filename = 'Minha Aula.mp4',
+    ): Promise<{ user: User; publicId: string }> {
+      const { user } = await createUserWithChannel();
+      const created = await videosService.create(
+        user.id,
+        makeDto({ filename, size_bytes: CONTENT.length }),
+      );
+      const signed = await videosService.signUploadParts(
+        user.id,
+        created.public_id,
+        [1],
+      );
+      const sent = await fetch(signed.parts[0].url, {
+        method: 'PUT',
+        body: CONTENT,
+      });
+      expect(sent.status).toBe(200);
+      await videosService.completeUpload(user.id, created.public_id, [
+        { part_number: 1, etag: sent.headers.get('etag')! },
+      ]);
+      await videoRepository.update(
+        { public_id: created.public_id },
+        { status: VideoStatus.READY },
+      );
+      return { user, publicId: created.public_id };
+    }
+
+    it('should sign a playback URL the storage answers to a Range request with 206', async () => {
+      const { user, publicId } = await createReadyVideo();
+
+      const { url } = await videosService.getPlaybackUrl(user.id, publicId);
+
+      const response = await fetch(url, {
+        headers: { Range: 'bytes=100-199' },
+      });
+      expect(response.status).toBe(206);
+      expect(response.headers.get('content-range')).toBe(
+        `bytes 100-199/${CONTENT.length}`,
+      );
+      expect(response.headers.get('content-type')).toBe('video/mp4');
+      const body = Buffer.from(await response.arrayBuffer());
+      expect(body.equals(CONTENT.subarray(100, 200))).toBe(true);
+    });
+
+    it('should sign a playback URL that serves the whole file inline', async () => {
+      const { user, publicId } = await createReadyVideo();
+
+      const { url } = await videosService.getPlaybackUrl(user.id, publicId);
+
+      const response = await fetch(url);
+      expect(response.status).toBe(200);
+      expect(response.headers.get('content-disposition')).toBeNull();
+      const body = Buffer.from(await response.arrayBuffer());
+      expect(body.equals(CONTENT)).toBe(true);
+    });
+
+    it('should sign a download URL served as an attachment with the original file name', async () => {
+      const { user, publicId } = await createReadyVideo('Aula de Violão.mp4');
+
+      const { url } = await videosService.getDownloadUrl(user.id, publicId);
+
+      const response = await fetch(url);
+      expect(response.status).toBe(200);
+      const disposition = response.headers.get('content-disposition');
+      expect(disposition).toContain('attachment');
+      expect(disposition).toContain('filename="Aula de Viol_o.mp4"');
+      expect(disposition).toContain(
+        `filename*=UTF-8''${encodeURIComponent('Aula de Violão.mp4')}`,
+      );
+      const body = Buffer.from(await response.arrayBuffer());
+      expect(body.equals(CONTENT)).toBe(true);
+    });
+
+    it('should report the instant the URLs expire, after the configured validity', async () => {
+      const { user, publicId } = await createReadyVideo();
+      const before = Date.now();
+
+      const playback = await videosService.getPlaybackUrl(user.id, publicId);
+      const download = await videosService.getDownloadUrl(user.id, publicId);
+
+      const validityMs = storageTestConfig.downloadUrlExpiresSeconds * 1000;
+      for (const { expires_at: expiresAt } of [playback, download]) {
+        // The signing date is truncated to the second.
+        expect(expiresAt.getTime()).toBeGreaterThan(before + validityMs - 1000);
+        expect(expiresAt.getTime()).toBeLessThanOrEqual(
+          Date.now() + validityMs,
+        );
+      }
+    });
+
+    it('should sign URLs the storage refuses with 403 once they expire', async () => {
+      const { user, publicId } = await createReadyVideo();
+      const configuredValidity = storageTestConfig.downloadUrlExpiresSeconds;
+      // The storage service reads the validity from this object at each call.
+      storageTestConfig.downloadUrlExpiresSeconds = 1;
+      let playback: { url: string; expires_at: Date };
+      let download: { url: string; expires_at: Date };
+      try {
+        playback = await videosService.getPlaybackUrl(user.id, publicId);
+        download = await videosService.getDownloadUrl(user.id, publicId);
+      } finally {
+        storageTestConfig.downloadUrlExpiresSeconds = configuredValidity;
+      }
+      expect((await fetch(playback.url)).status).toBe(200);
+
+      const lastExpiry = Math.max(
+        playback.expires_at.getTime(),
+        download.expires_at.getTime(),
+      );
+      await new Promise((resolve) =>
+        setTimeout(resolve, Math.max(0, lastExpiry - Date.now()) + 1500),
+      );
+
+      expect((await fetch(playback.url)).status).toBe(403);
+      expect((await fetch(download.url)).status).toBe(403);
+    }, 15_000);
+
+    it.each([VideoStatus.DRAFT, VideoStatus.PROCESSING, VideoStatus.ERROR])(
+      'should refuse both URLs for a video in status %s',
+      async (status) => {
+        const { user, publicId } = await createReadyVideo();
+        await videoRepository.update({ public_id: publicId }, { status });
+
+        await expect(
+          videosService.getPlaybackUrl(user.id, publicId),
+        ).rejects.toBeInstanceOf(VideoNotReadyException);
+        await expect(
+          videosService.getDownloadUrl(user.id, publicId),
+        ).rejects.toBeInstanceOf(VideoNotReadyException);
+      },
+    );
+
+    it('should report the video of another user as not found', async () => {
+      const { publicId } = await createReadyVideo();
+      const { user: other } = await createUserWithChannel();
+
+      await expect(
+        videosService.getPlaybackUrl(other.id, publicId),
+      ).rejects.toBeInstanceOf(VideoNotFoundException);
+      await expect(
+        videosService.getDownloadUrl(other.id, publicId),
+      ).rejects.toBeInstanceOf(VideoNotFoundException);
     });
   });
 });

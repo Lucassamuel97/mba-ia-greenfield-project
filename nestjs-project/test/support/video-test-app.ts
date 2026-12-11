@@ -43,6 +43,8 @@ export interface VideoTestApp {
 export interface VideoTestAppOptions {
   /** Upload limits to use instead of the defaults (64 MiB parts, 10 GiB). */
   videos?: Partial<ConfigType<typeof videosConfig>>;
+  /** Storage settings to use instead of the test defaults. */
+  storage?: Partial<StorageConfig>;
 }
 
 /**
@@ -52,7 +54,7 @@ export interface VideoTestAppOptions {
 export async function createVideoTestApp(
   options: VideoTestAppOptions = {},
 ): Promise<VideoTestApp> {
-  const storage = createTestStorageConfig();
+  const storage = createTestStorageConfig(options.storage);
   // Start from a server without the test buckets, whatever a previous run left.
   await removeTestBuckets(storage);
 

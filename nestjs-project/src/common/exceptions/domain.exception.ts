@@ -78,3 +78,9 @@ export class InvalidUploadPartsException extends DomainException {
     super('INVALID_UPLOAD_PARTS', 422, 'Upload parts are invalid');
   }
 }
+
+export class VideoNotReadyException extends DomainException {
+  constructor() {
+    super('VIDEO_NOT_READY', 409, 'Video is not ready');
+  }
+}

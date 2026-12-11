@@ -8,6 +8,7 @@ import {
   UnsupportedVideoTypeException,
   UploadNotInProgressException,
   VideoNotFoundException,
+  VideoNotReadyException,
   VideoTooLargeException,
 } from '../common/exceptions/domain.exception';
 import videosConfig from '../config/videos.config';
@@ -84,6 +85,7 @@ describe('VideosService', () => {
     completeMultipartUpload: jest.fn(),
     getObjectSize: jest.fn(),
     objectExists: jest.fn(),
+    presignDownload: jest.fn(),
   };
   const videoProcessingProducer = { enqueue: jest.fn() };
   /** The query that looks a video up by public id and owner. */
@@ -1070,6 +1072,94 @@ describe('VideosService', () => {
 
       expect(storageService.abortMultipartUpload).not.toHaveBeenCalled();
       expect(videoRepository.delete).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('getPlaybackUrl and getDownloadUrl', () => {
+    const PUBLIC_ID = 'abcDEF12345';
+    const VIDEO_ID = 'video-id';
+    const EXPIRES_AT = new Date('2026-12-11T12:15:00.000Z');
+    const SIGNED_URL = 'https://storage.example/video-id/original?signature';
+
+    function givenOwnedVideo(overrides: Partial<Video> = {}): Video {
+      const video = Object.assign(new Video(), {
+        id: VIDEO_ID,
+        public_id: PUBLIC_ID,
+        status: VideoStatus.READY,
+        original_filename: 'Minha Aula.mp4',
+        ...overrides,
+      });
+      ownedVideoQuery.getOne.mockResolvedValue(video);
+      return video;
+    }
+
+    beforeEach(() => {
+      storageService.presignDownload.mockResolvedValue({
+        url: SIGNED_URL,
+        expiresAt: EXPIRES_AT,
+      });
+    });
+
+    it('should sign the playback URL of a ready video for the client, without a download name', async () => {
+      givenOwnedVideo();
+
+      const result = await service.getPlaybackUrl(USER_ID, PUBLIC_ID);
+
+      expect(result).toEqual({ url: SIGNED_URL, expires_at: EXPIRES_AT });
+      expect(storageService.presignDownload).toHaveBeenCalledTimes(1);
+      expect(storageService.presignDownload).toHaveBeenCalledWith(
+        `${VIDEO_ID}/original`,
+        { audience: 'client' },
+      );
+    });
+
+    it('should sign the download URL of a ready video with its original file name', async () => {
+      givenOwnedVideo();
+
+      const result = await service.getDownloadUrl(USER_ID, PUBLIC_ID);
+
+      expect(result).toEqual({ url: SIGNED_URL, expires_at: EXPIRES_AT });
+      expect(storageService.presignDownload).toHaveBeenCalledWith(
+        `${VIDEO_ID}/original`,
+        { audience: 'client', filename: 'Minha Aula.mp4' },
+      );
+    });
+
+    describe.each([
+      VideoStatus.DRAFT,
+      VideoStatus.PROCESSING,
+      VideoStatus.ERROR,
+    ])('for a video in status %s', (status) => {
+      it('should refuse the playback URL without signing anything', async () => {
+        givenOwnedVideo({ status });
+
+        await expect(
+          service.getPlaybackUrl(USER_ID, PUBLIC_ID),
+        ).rejects.toBeInstanceOf(VideoNotReadyException);
+
+        expect(storageService.presignDownload).not.toHaveBeenCalled();
+      });
+
+      it('should refuse the download URL without signing anything', async () => {
+        givenOwnedVideo({ status });
+
+        await expect(
+          service.getDownloadUrl(USER_ID, PUBLIC_ID),
+        ).rejects.toBeInstanceOf(VideoNotReadyException);
+
+        expect(storageService.presignDownload).not.toHaveBeenCalled();
+      });
+    });
+
+    it('should report a video the user does not own as not found, in both', async () => {
+      await expect(
+        service.getPlaybackUrl(USER_ID, PUBLIC_ID),
+      ).rejects.toBeInstanceOf(VideoNotFoundException);
+      await expect(
+        service.getDownloadUrl(USER_ID, PUBLIC_ID),
+      ).rejects.toBeInstanceOf(VideoNotFoundException);
+
+      expect(storageService.presignDownload).not.toHaveBeenCalled();
     });
   });
 });

@@ -21,6 +21,7 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { ApiErrorEnvelope } from '../common/openapi/api-error-envelope.dto';
 import { CompleteUploadDto } from './dto/complete-upload.dto';
 import { CreateVideoDto } from './dto/create-video.dto';
+import { MediaUrlResponseDto } from './dto/media-url-response.dto';
 import { SignUploadPartsDto } from './dto/sign-upload-parts.dto';
 import { UploadPartUrlsResponseDto } from './dto/upload-part-urls-response.dto';
 import { UploadPartsResponseDto } from './dto/upload-parts-response.dto';
@@ -288,5 +289,85 @@ export class VideosController {
     @Param('publicId') publicId: string,
   ): Promise<void> {
     await this.videosService.abortUpload(user.sub, publicId);
+  }
+
+  @Get(':publicId/playback-url')
+  @ApiBearerAuth('access-token')
+  @ApiOperation({
+    summary: 'Get the playback URL',
+    description:
+      'Returns a short-lived signed URL that plays a processed video straight from the storage server. The response is JSON, not a redirect. The URL accepts `Range` requests, answered with `206 Partial Content`, so a player can stream and seek without downloading the whole file.',
+  })
+  @ApiParam({
+    name: 'publicId',
+    description: 'Public id of the video (11 URL-safe characters)',
+    example: 'dQw4w9WgXcQ',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Signed URL for playback',
+    type: MediaUrlResponseDto,
+  })
+  @ApiResponse({
+    status: 401,
+    description: 'Missing or invalid access token',
+    schema: { $ref: getSchemaPath(ApiErrorEnvelope) },
+  })
+  @ApiResponse({
+    status: 404,
+    description:
+      'No video has this public id, or it belongs to another channel',
+    schema: { $ref: getSchemaPath(ApiErrorEnvelope) },
+  })
+  @ApiResponse({
+    status: 409,
+    description: 'The video has not been processed, or its processing failed',
+    schema: { $ref: getSchemaPath(ApiErrorEnvelope) },
+  })
+  async getPlaybackUrl(
+    @CurrentUser() user: JwtPayload,
+    @Param('publicId') publicId: string,
+  ): Promise<MediaUrlResponseDto> {
+    return this.videosService.getPlaybackUrl(user.sub, publicId);
+  }
+
+  @Get(':publicId/download-url')
+  @ApiBearerAuth('access-token')
+  @ApiOperation({
+    summary: 'Get the download URL',
+    description:
+      'Returns a short-lived signed URL that downloads a processed video from the storage server. It serves the same file as the playback URL, with a `Content-Disposition: attachment` header carrying the original file name.',
+  })
+  @ApiParam({
+    name: 'publicId',
+    description: 'Public id of the video (11 URL-safe characters)',
+    example: 'dQw4w9WgXcQ',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Signed URL for download',
+    type: MediaUrlResponseDto,
+  })
+  @ApiResponse({
+    status: 401,
+    description: 'Missing or invalid access token',
+    schema: { $ref: getSchemaPath(ApiErrorEnvelope) },
+  })
+  @ApiResponse({
+    status: 404,
+    description:
+      'No video has this public id, or it belongs to another channel',
+    schema: { $ref: getSchemaPath(ApiErrorEnvelope) },
+  })
+  @ApiResponse({
+    status: 409,
+    description: 'The video has not been processed, or its processing failed',
+    schema: { $ref: getSchemaPath(ApiErrorEnvelope) },
+  })
+  async getDownloadUrl(
+    @CurrentUser() user: JwtPayload,
+    @Param('publicId') publicId: string,
+  ): Promise<MediaUrlResponseDto> {
+    return this.videosService.getDownloadUrl(user.sub, publicId);
   }
 }
