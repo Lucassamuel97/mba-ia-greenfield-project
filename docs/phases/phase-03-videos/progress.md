@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 15/16 completed
+**SIs:** 16/16 completed
 
 ### SI-03.1 — Infra: storage, Redis e FFmpeg no ambiente Docker
 - **Status:** completed
@@ -180,6 +180,12 @@
   - **Não verificado:** as URLs assinadas para o endpoint público real (`S3_PUBLIC_ENDPOINT`, o `localhost` visto pelo navegador) — nos testes o endpoint público é igual ao interno; a reprodução em um navegador ou player.
 
 ### SI-03.16 — Documentação e contrato OpenAPI exportado
-- **Status:** pending
-- **Tests:** no tests
-- **Observations:** none
+- **Status:** completed
+- **Tests:** 19 passing (`src/openapi-export.integration-spec.ts`, sendo 10 novos)
+- **Observations:**
+  - `openapi.json` regenerado com as oito operações de `/videos`, todas com `access-token` e respostas de erro no envelope padrão. Uma segunda exportação em seguida não mudou o arquivo (conferido pelo hash).
+  - **Teste além do pedido:** o teste de integração agora compara o `openapi.json` versionado com o que a aplicação exporta. Uma rota ou DTO alterado sem regenerar o arquivo faz esse teste falhar.
+  - **Defeito herdado, não tratado:** no `openapi.json` exportado, os DTOs de request saem sem propriedades — `CreateVideoDto`, `SignUploadPartsDto` e `CompleteUploadDto`, e também os seis DTOs de request de auth, que já estavam assim. `CompletedPartDto` nem aparece. O script `openapi:export` roda com `ts-node`, sem o plugin do Swagger que infere os campos a partir do `class-validator`; a regra `nestjs-dtos.md` manda não anotar esses DTOs à mão. Os DTOs de resposta, anotados, saem completos. A correção pertence à exportação (tarefa `openapi-docs-nestjs`), não a esta fase.
+  - **Não verificado:** o `api.http` não foi executado — a API de desenvolvimento não foi iniciada e a sintaxe do REST Client (corpo a partir de arquivo, referência a header de resposta) não pôde ser conferida em documentação. As rotas que ele chama estão cobertas pelos E2E. Conferi no MinIO que a conclusão aceita o ETag sem aspas, formato em que o `api.http` o envia.
+  - **Não verificado:** os comandos do README não foram executados a partir de um clone novo; o diagrama Mermaid não foi renderizado depois da troca dos dois rótulos; a regra de ciclo de vida para AWS S3 não foi aplicada em um bucket real.
+  - O README ganhou a seção de vídeos antes do texto padrão do Nest, que ficou como estava. O `nestjs-project/CLAUDE.md` ainda lista só `nestjs-api` e `db` em "Services"; o plano não pede essa atualização.
