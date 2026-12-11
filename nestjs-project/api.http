@@ -14,6 +14,11 @@
 @confirmationToken = <token do e-mail de confirmacao>
 @resetToken = <token do e-mail de reset>
 
+# Vídeo do fluxo de upload: tamanho, em bytes, do arquivo enviado na requisição 12
+# (`ls -l sample.mp4`). O public_id é capturado da resposta da requisição 10.
+@videoSize = 1048576
+@publicId = {{createVideo.response.body.$.public_id}}
+
 
 ###
 # ─────────────────────────────────────────────
@@ -118,3 +123,100 @@ Content-Type: {{contentType}}
   "token": "{{resetToken}}",
   "new_password": "new-password123"
 }
+
+
+###
+# ─────────────────────────────────────────────
+# VÍDEOS — UPLOAD, PROCESSAMENTO, REPRODUÇÃO
+# ─────────────────────────────────────────────
+# Todas as rotas exigem login (requisição 4).
+# O arquivo vai direto para o storage: a API só assina as URLs.
+# Este roteiro envia o arquivo em uma única parte, o que vale para
+# arquivos de até 64 MiB (VIDEO_UPLOAD_PART_SIZE_BYTES).
+
+### 10. Criar o rascunho do vídeo — public_id capturado automaticamente
+# Ajuste @videoSize para o tamanho real do arquivo
+# @name createVideo
+POST {{baseUrl}}/videos
+Authorization: Bearer {{accessToken}}
+Content-Type: {{contentType}}
+
+{
+  "filename": "sample.mp4",
+  "content_type": "video/mp4",
+  "size_bytes": {{videoSize}}
+}
+
+
+### 11. Assinar a URL de envio da parte 1
+# Para um arquivo com mais partes, liste todas em part_numbers
+# @name partUrls
+POST {{baseUrl}}/videos/{{publicId}}/upload/part-urls
+Authorization: Bearer {{accessToken}}
+Content-Type: {{contentType}}
+
+{
+  "part_numbers": [1]
+}
+
+
+### 12. Enviar a parte 1 direto ao storage
+# Sem header Authorization: a URL já é assinada.
+# Coloque um vídeo chamado sample.mp4 ao lado deste arquivo.
+# O header ETag da resposta é usado na requisição 14.
+# @name uploadPart
+PUT {{partUrls.response.body.$.parts[0].url}}
+
+< ./sample.mp4
+
+
+### 13. Listar as partes já armazenadas — para retomar um upload interrompido
+GET {{baseUrl}}/videos/{{publicId}}/upload/parts
+Authorization: Bearer {{accessToken}}
+
+
+### 14. Concluir o upload — o vídeo vai para "processing" e entra na fila
+# O valor do header ETag já vem entre aspas, por isso não há aspas em volta da variável
+POST {{baseUrl}}/videos/{{publicId}}/upload/complete
+Authorization: Bearer {{accessToken}}
+Content-Type: {{contentType}}
+
+{
+  "parts": [
+    { "part_number": 1, "etag": {{uploadPart.response.headers.ETag}} }
+  ]
+}
+
+
+### 15. Consultar o vídeo — repita até o status sair de "processing"
+# "ready": metadados e thumbnail_url preenchidos. "error": veja failure_reason.
+# Se continuar em "processing", confira se o serviço video-worker está em execução.
+GET {{baseUrl}}/videos/{{publicId}}
+Authorization: Bearer {{accessToken}}
+
+
+### 16. Obter a URL de reprodução — só para vídeo em "ready"
+# @name playbackUrl
+GET {{baseUrl}}/videos/{{publicId}}/playback-url
+Authorization: Bearer {{accessToken}}
+
+
+### 17. Reproduzir um trecho direto do storage — responde 206 Partial Content
+GET {{playbackUrl.response.body.$.url}}
+Range: bytes=0-99
+
+
+### 18. Obter a URL de download — só para vídeo em "ready"
+# @name downloadUrl
+GET {{baseUrl}}/videos/{{publicId}}/download-url
+Authorization: Bearer {{accessToken}}
+
+
+### 19. Baixar o arquivo direto do storage — responde com Content-Disposition: attachment
+GET {{downloadUrl.response.body.$.url}}
+
+
+### 20. Cancelar o upload — só para vídeo em "draft" (em vez da requisição 14)
+# Descarta as partes já enviadas e apaga o rascunho
+DELETE {{baseUrl}}/videos/{{publicId}}/upload
+Authorization: Bearer {{accessToken}}

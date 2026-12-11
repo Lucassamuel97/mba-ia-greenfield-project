@@ -25,6 +25,13 @@ function isPgUniqueViolationOnColumn(err: unknown, column: string): boolean {
 export class ChannelsService {
   constructor(private readonly dataSource: DataSource) {}
 
+  /** The channel of a user, or `null` when the user has none. */
+  async findByUserId(userId: string): Promise<Channel | null> {
+    return this.dataSource.manager.findOne(Channel, {
+      where: { user_id: userId },
+    });
+  }
+
   async createChannel(userId: string, email: string): Promise<Channel> {
     const baseNickname = sanitizeNickname(email.split('@')[0]);
 
