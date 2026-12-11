@@ -48,3 +48,39 @@ export class TokenReuseDetectedException extends DomainException {
     );
   }
 }
+
+export class UnsupportedVideoTypeException extends DomainException {
+  constructor() {
+    super('UNSUPPORTED_VIDEO_TYPE', 422, 'Video content type is not supported');
+  }
+}
+
+export class VideoTooLargeException extends DomainException {
+  constructor() {
+    super('VIDEO_TOO_LARGE', 422, 'Video exceeds the maximum allowed size');
+  }
+}
+
+export class VideoNotFoundException extends DomainException {
+  constructor() {
+    super('VIDEO_NOT_FOUND', 404, 'Video not found');
+  }
+}
+
+export class UploadNotInProgressException extends DomainException {
+  constructor() {
+    super('UPLOAD_NOT_IN_PROGRESS', 409, 'Video upload is not in progress');
+  }
+}
+
+export class InvalidUploadPartsException extends DomainException {
+  constructor() {
+    super('INVALID_UPLOAD_PARTS', 422, 'Upload parts are invalid');
+  }
+}
+
+export class VideoNotReadyException extends DomainException {
+  constructor() {
+    super('VIDEO_NOT_READY', 409, 'Video is not ready');
+  }
+}

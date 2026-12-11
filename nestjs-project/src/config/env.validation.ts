@@ -1,4 +1,9 @@
 import * as Joi from 'joi';
+import {
+  DEFAULT_VIDEO_MAX_SIZE_BYTES,
+  DEFAULT_VIDEO_UPLOAD_PART_SIZE_BYTES,
+  MIN_VIDEO_UPLOAD_PART_SIZE_BYTES,
+} from './videos.config';
 
 export const envValidationSchema = Joi.object({
   NODE_ENV: Joi.string()
@@ -21,4 +26,33 @@ export const envValidationSchema = Joi.object({
   MAIL_PORT: Joi.number().default(1025),
   MAIL_FROM: Joi.string().default('"StreamTube" <noreply@streamtube.com>'),
   SWAGGER_ENABLED: Joi.string().valid('true', 'false').default('false'),
+  S3_ENDPOINT: Joi.string().uri().default('http://minio:9000'),
+  S3_PUBLIC_ENDPOINT: Joi.string().uri().default('http://localhost:9000'),
+  S3_REGION: Joi.string().default('us-east-1'),
+  S3_ACCESS_KEY_ID: Joi.string().required(),
+  S3_SECRET_ACCESS_KEY: Joi.string().required(),
+  S3_BUCKET_VIDEOS: Joi.string().default('streamtube-videos'),
+  S3_BUCKET_THUMBNAILS: Joi.string().default('streamtube-thumbnails'),
+  // A SigV4 presigned URL is valid for at most 7 days.
+  S3_UPLOAD_URL_EXPIRES_SECONDS: Joi.number()
+    .integer()
+    .min(1)
+    .max(604800)
+    .default(3600),
+  S3_DOWNLOAD_URL_EXPIRES_SECONDS: Joi.number()
+    .integer()
+    .min(1)
+    .max(604800)
+    .default(900),
+  REDIS_HOST: Joi.string().default('redis'),
+  REDIS_PORT: Joi.number().port().default(6379),
+  QUEUE_PREFIX: Joi.string().default('bull'),
+  VIDEO_MAX_SIZE_BYTES: Joi.number()
+    .integer()
+    .min(1)
+    .default(DEFAULT_VIDEO_MAX_SIZE_BYTES),
+  VIDEO_UPLOAD_PART_SIZE_BYTES: Joi.number()
+    .integer()
+    .min(MIN_VIDEO_UPLOAD_PART_SIZE_BYTES)
+    .default(DEFAULT_VIDEO_UPLOAD_PART_SIZE_BYTES),
 });

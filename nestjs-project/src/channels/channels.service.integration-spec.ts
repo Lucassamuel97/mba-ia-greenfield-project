@@ -8,8 +8,9 @@ import {
 import { User } from '../users/entities/user.entity';
 import { ChannelsService } from './channels.service';
 import { Channel } from './entities/channel.entity';
+import { Video } from '../videos/entities/video.entity';
 
-const ALL_ENTITIES = [User, Channel, RefreshToken, VerificationToken];
+const ALL_ENTITIES = [User, Channel, Video, RefreshToken, VerificationToken];
 
 describe('ChannelsService (integration)', () => {
   let dataSource: DataSource;
@@ -42,6 +43,35 @@ describe('ChannelsService (integration)', () => {
       }),
     );
   }
+
+  describe('findByUserId', () => {
+    it('returns the channel of the user', async () => {
+      const owner = await createUser();
+      const other = await createUser();
+      const channel = await channelsService.createChannel(
+        owner.id,
+        'owner@example.com',
+      );
+      await channelsService.createChannel(other.id, 'other@example.com');
+
+      const found = await channelsService.findByUserId(owner.id);
+
+      expect(found).not.toBeNull();
+      expect(found!.id).toBe(channel.id);
+      expect(found!.user_id).toBe(owner.id);
+      expect(found!.nickname).toBe('owner');
+    });
+
+    it('returns null when the user has no channel', async () => {
+      const withChannel = await createUser();
+      const withoutChannel = await createUser();
+      await channelsService.createChannel(withChannel.id, 'has@example.com');
+
+      const found = await channelsService.findByUserId(withoutChannel.id);
+
+      expect(found).toBeNull();
+    });
+  });
 
   describe('createChannel', () => {
     it('persists a channel derived from email', async () => {

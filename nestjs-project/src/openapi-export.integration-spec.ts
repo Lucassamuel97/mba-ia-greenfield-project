@@ -128,4 +128,77 @@ describe('exportSpec (integration)', () => {
       }
     }
   });
+
+  describe('video operations', () => {
+    const API_ERROR_REF = '#/components/schemas/ApiErrorEnvelope';
+    const VIDEO_OPERATIONS = [
+      { method: 'post', path: '/videos' },
+      { method: 'get', path: '/videos/{publicId}' },
+      { method: 'post', path: '/videos/{publicId}/upload/part-urls' },
+      { method: 'get', path: '/videos/{publicId}/upload/parts' },
+      { method: 'post', path: '/videos/{publicId}/upload/complete' },
+      { method: 'delete', path: '/videos/{publicId}/upload' },
+      { method: 'get', path: '/videos/{publicId}/playback-url' },
+      { method: 'get', path: '/videos/{publicId}/download-url' },
+    ];
+
+    type Operation = Record<string, unknown>;
+
+    function operationsUnderVideos(): Record<
+      string,
+      Record<string, Operation>
+    > {
+      const paths = document.paths as Record<string, Record<string, Operation>>;
+      return Object.fromEntries(
+        Object.entries(paths).filter(([path]) => path.startsWith('/videos')),
+      );
+    }
+
+    it('documents exactly the eight operations of /videos', () => {
+      const documented = Object.entries(operationsUnderVideos()).flatMap(
+        ([path, methods]) =>
+          Object.keys(methods).map((method) => ({ method, path })),
+      );
+
+      expect(documented).toHaveLength(VIDEO_OPERATIONS.length);
+      expect(documented).toEqual(expect.arrayContaining(VIDEO_OPERATIONS));
+    });
+
+    it.each(VIDEO_OPERATIONS)(
+      '$method $path requires the access token, has a summary and answers errors in the standard envelope',
+      ({ method, path }) => {
+        const operation = operationsUnderVideos()[path]?.[method];
+        expect(operation).toBeDefined();
+
+        const security = operation.security as Record<string, unknown>[];
+        expect(security.some((entry) => 'access-token' in entry)).toBe(true);
+        expect((operation.summary as string).length).toBeGreaterThan(0);
+
+        const responses = operation.responses as Record<
+          string,
+          { content?: Record<string, { schema?: Record<string, unknown> }> }
+        >;
+        const errorCodes = Object.keys(responses).filter(
+          (code) => Number(code) >= 400,
+        );
+        expect(errorCodes).toContain('401');
+        for (const code of errorCodes) {
+          expect(
+            responses[code].content?.['application/json']?.schema?.['$ref'],
+          ).toBe(API_ERROR_REF);
+        }
+      },
+    );
+  });
+
+  describe('committed contract', () => {
+    it('openapi.json at the project root is what the application exports now', () => {
+      const committed = JSON.parse(
+        readFileSync(join(process.cwd(), 'openapi.json'), 'utf-8'),
+      ) as Record<string, unknown>;
+
+      // When this fails, run `npm run openapi:export` and commit the result.
+      expect(committed).toEqual(document);
+    });
+  });
 });
