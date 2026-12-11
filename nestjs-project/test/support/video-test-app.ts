@@ -1,4 +1,5 @@
 import { INestApplication, ValidationPipe } from '@nestjs/common';
+import type { ConfigType } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import { ThrottlerStorage, ThrottlerStorageService } from '@nestjs/throttler';
 import request from 'supertest';
@@ -10,6 +11,7 @@ import { DomainExceptionFilter } from '../../src/common/filters/domain-exception
 import { ValidationExceptionFilter } from '../../src/common/filters/validation-exception.filter';
 import queueConfig from '../../src/config/queue.config';
 import storageConfig from '../../src/config/storage.config';
+import videosConfig from '../../src/config/videos.config';
 import type { MailService } from '../../src/mail/mail.service';
 import type { StorageConfig } from '../../src/storage/s3-client.factory';
 import { cleanAllTables } from '../../src/test/create-test-data-source';
@@ -30,11 +32,18 @@ export interface VideoTestApp {
   close(): Promise<void>;
 }
 
+export interface VideoTestAppOptions {
+  /** Upload limits to use instead of the defaults (64 MiB parts, 10 GiB). */
+  videos?: Partial<ConfigType<typeof videosConfig>>;
+}
+
 /**
  * The whole application, configured as in `main.ts`, with the storage
  * pointed at the test buckets and the queue at the test prefix.
  */
-export async function createVideoTestApp(): Promise<VideoTestApp> {
+export async function createVideoTestApp(
+  options: VideoTestAppOptions = {},
+): Promise<VideoTestApp> {
   const storage = createTestStorageConfig();
   // Start from a server without the test buckets, whatever a previous run left.
   await removeTestBuckets(storage);
@@ -46,6 +55,8 @@ export async function createVideoTestApp(): Promise<VideoTestApp> {
     .useValue(storage)
     .overrideProvider(queueConfig.KEY)
     .useValue(createTestQueueConfig())
+    .overrideProvider(videosConfig.KEY)
+    .useValue({ ...videosConfig(), ...options.videos })
     .compile();
 
   const app = moduleFixture.createNestApplication<INestApplication<App>>();

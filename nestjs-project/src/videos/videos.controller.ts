@@ -1,4 +1,12 @@
-import { Body, Controller, Get, Param, Post } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Post,
+} from '@nestjs/common';
 import {
   ApiBearerAuth,
   ApiOperation,
@@ -11,6 +19,9 @@ import type { JwtPayload } from '../auth/auth.types';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { ApiErrorEnvelope } from '../common/openapi/api-error-envelope.dto';
 import { CreateVideoDto } from './dto/create-video.dto';
+import { SignUploadPartsDto } from './dto/sign-upload-parts.dto';
+import { UploadPartUrlsResponseDto } from './dto/upload-part-urls-response.dto';
+import { UploadPartsResponseDto } from './dto/upload-parts-response.dto';
 import {
   CreateVideoResponseDto,
   VideoResponseDto,
@@ -90,5 +101,101 @@ export class VideosController {
     @Param('publicId') publicId: string,
   ): Promise<VideoResponseDto> {
     return this.videosService.getVideo(user.sub, publicId);
+  }
+
+  @Post(':publicId/upload/part-urls')
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth('access-token')
+  @ApiOperation({
+    summary: 'Sign the URLs of upload parts',
+    description:
+      'Signs one URL per requested part of a draft. The client sends the bytes of each part to its URL with `PUT`, straight to storage, and keeps the `ETag` header of each response to complete the upload.',
+  })
+  @ApiParam({
+    name: 'publicId',
+    description: 'Public id of the video (11 URL-safe characters)',
+    example: 'dQw4w9WgXcQ',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Signed URLs of the requested parts',
+    type: UploadPartUrlsResponseDto,
+  })
+  @ApiResponse({
+    status: 400,
+    description: 'Validation failed',
+    schema: { $ref: getSchemaPath(ApiErrorEnvelope) },
+  })
+  @ApiResponse({
+    status: 401,
+    description: 'Missing or invalid access token',
+    schema: { $ref: getSchemaPath(ApiErrorEnvelope) },
+  })
+  @ApiResponse({
+    status: 404,
+    description:
+      'No video has this public id, or it belongs to another channel',
+    schema: { $ref: getSchemaPath(ApiErrorEnvelope) },
+  })
+  @ApiResponse({
+    status: 409,
+    description: 'The video is not a draft, so no upload is in progress',
+    schema: { $ref: getSchemaPath(ApiErrorEnvelope) },
+  })
+  @ApiResponse({
+    status: 422,
+    description: 'A part number is outside 1 to `part_count`',
+    schema: { $ref: getSchemaPath(ApiErrorEnvelope) },
+  })
+  async signUploadParts(
+    @CurrentUser() user: JwtPayload,
+    @Param('publicId') publicId: string,
+    @Body() dto: SignUploadPartsDto,
+  ): Promise<UploadPartUrlsResponseDto> {
+    return this.videosService.signUploadParts(
+      user.sub,
+      publicId,
+      dto.part_numbers,
+    );
+  }
+
+  @Get(':publicId/upload/parts')
+  @ApiBearerAuth('access-token')
+  @ApiOperation({
+    summary: 'List the uploaded parts',
+    description:
+      'Lists the parts of a draft already stored, with the size of each part and the number of parts expected, so that the client can resume an interrupted upload.',
+  })
+  @ApiParam({
+    name: 'publicId',
+    description: 'Public id of the video (11 URL-safe characters)',
+    example: 'dQw4w9WgXcQ',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Parts stored so far',
+    type: UploadPartsResponseDto,
+  })
+  @ApiResponse({
+    status: 401,
+    description: 'Missing or invalid access token',
+    schema: { $ref: getSchemaPath(ApiErrorEnvelope) },
+  })
+  @ApiResponse({
+    status: 404,
+    description:
+      'No video has this public id, or it belongs to another channel',
+    schema: { $ref: getSchemaPath(ApiErrorEnvelope) },
+  })
+  @ApiResponse({
+    status: 409,
+    description: 'The video is not a draft, so no upload is in progress',
+    schema: { $ref: getSchemaPath(ApiErrorEnvelope) },
+  })
+  async listUploadedParts(
+    @CurrentUser() user: JwtPayload,
+    @Param('publicId') publicId: string,
+  ): Promise<UploadPartsResponseDto> {
+    return this.videosService.listUploadedParts(user.sub, publicId);
   }
 }

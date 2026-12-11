@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 8/16 completed
+**SIs:** 9/16 completed
 
 ### SI-03.1 — Infra: storage, Redis e FFmpeg no ambiente Docker
 - **Status:** completed
@@ -98,9 +98,17 @@
   - No cenário do thumbnail, o E2E grava o JPEG direto no bucket de teste e confere que a `thumbnail_url` devolve `200`, `Content-Type: image/jpeg` e os mesmos bytes, sem autenticação.
 
 ### SI-03.9 — Endpoints de partes do upload: assinar URLs e listar partes
-- **Status:** pending
-- **Tests:** no tests
-- **Observations:** none
+- **Status:** completed
+- **Tests:** 68 passing (`src/videos/videos.service.spec.ts` — 47, sendo 18 novos; `src/videos/videos.service.integration-spec.ts` — 14, sendo 3 novos; `test/videos-upload-parts.e2e-spec.ts` — 7). Também passam `test/videos-create.e2e-spec.ts` (7) e `test/videos-get.e2e-spec.ts` (4), que usam o helper de E2E alterado
+- **Observations:**
+  - `expires_at` é o menor `expiresAt` entre as URLs assinadas: cada URL é assinada em separado pelo `StorageService`, e a primeira a vencer limita todas.
+  - As partes saem na ordem em que foram pedidas. O `etag` da listagem é repassado como o storage devolve, entre aspas, igual ao header `ETag` do envio.
+  - O limite de 160 números por requisição ficou em `MAX_PART_NUMBERS_PER_REQUEST` (`src/videos/videos.constants.ts`); é um valor fixo do contrato, não deriva do tamanho de parte configurado.
+  - Um rascunho sem `upload_id` é tratado como upload fora de andamento (`409 UPLOAD_NOT_IN_PROGRESS`).
+  - **Lacuna do plano, não tratada:** se o storage já descartou o multipart upload de um rascunho (limpeza de uploads abandonados após 7 dias), `GET .../upload/parts` falha com `StorageUploadNotFoundError`, que hoje vira `500`; as URLs assinadas continuam sendo emitidas e o `PUT` falha no storage. O catálogo de erros não prevê esse caso.
+  - Sobre o limite de requisições apontado no SI-03.7: uma chamada aceita até 160 partes, o que cobre o maior arquivo permitido, e as URLs valem `S3_UPLOAD_URL_EXPIRES_SECONDS` (3600 s por padrão). O limite global de 10 requisições por minuto por rota só atrapalharia um cliente que pedisse uma URL por chamada; nada foi alterado.
+  - O helper `test/support/video-test-app.ts` passou a aceitar a troca dos limites de upload (`videos`), usada pelo E2E para configurar partes de 5 MiB como a spec pede.
+  - Além da tabela de testes: os testes unitários cobrem também a ordem das partes, o `expires_at` mais cedo, a última parte válida e o vídeo de outro usuário.
 
 ### SI-03.10 — Endpoint POST /videos/:publicId/upload/complete
 - **Status:** pending

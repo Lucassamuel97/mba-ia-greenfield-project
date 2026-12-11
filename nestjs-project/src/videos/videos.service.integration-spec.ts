@@ -7,7 +7,10 @@ import { VerificationToken } from '../auth/entities/verification-token.entity';
 import { Channel } from '../channels/entities/channel.entity';
 import storageConfig from '../config/storage.config';
 import videosConfig from '../config/videos.config';
-import { VideoNotFoundException } from '../common/exceptions/domain.exception';
+import {
+  UploadNotInProgressException,
+  VideoNotFoundException,
+} from '../common/exceptions/domain.exception';
 import { originalObjectKey } from '../storage/storage.constants';
 import { StorageUploadNotFoundError } from '../storage/storage.errors';
 import { StorageService } from '../storage/storage.service';
@@ -297,6 +300,83 @@ describe('VideosService (integration)', () => {
           created.public_id,
         ),
       ).rejects.toBeInstanceOf(VideoNotFoundException);
+    });
+  });
+
+  describe('signUploadParts and listUploadedParts', () => {
+    it('should sign a URL that accepts the part, and then list the part sent', async () => {
+      const { user } = await createUserWithChannel();
+      const created = await videosService.create(
+        user.id,
+        makeDto({ size_bytes: 1024 }),
+      );
+      const bytes = Buffer.alloc(1024, 7);
+      const before = Date.now();
+
+      const signed = await videosService.signUploadParts(
+        user.id,
+        created.public_id,
+        [1],
+      );
+
+      expect(signed.parts).toHaveLength(1);
+      expect(signed.parts[0].part_number).toBe(1);
+      expect(signed.expires_at.getTime()).toBeGreaterThan(before);
+      expect(signed.expires_at.getTime()).toBeLessThanOrEqual(
+        Date.now() + storageTestConfig.uploadUrlExpiresSeconds * 1000,
+      );
+
+      const sent = await fetch(signed.parts[0].url, {
+        method: 'PUT',
+        body: bytes,
+      });
+
+      expect(sent.status).toBe(200);
+      const etag = sent.headers.get('etag');
+      expect(etag).toBeTruthy();
+
+      const listed = await videosService.listUploadedParts(
+        user.id,
+        created.public_id,
+      );
+
+      expect(listed).toEqual({
+        part_size_bytes: 64 * 1024 ** 2,
+        part_count: 1,
+        parts: [{ part_number: 1, size_bytes: 1024, etag }],
+      });
+    });
+
+    it('should list no parts for a draft that received none', async () => {
+      const { user } = await createUserWithChannel();
+      const created = await videosService.create(user.id, makeDto());
+
+      const listed = await videosService.listUploadedParts(
+        user.id,
+        created.public_id,
+      );
+
+      expect(listed).toEqual({
+        part_size_bytes: 64 * 1024 ** 2,
+        part_count: 3,
+        parts: [],
+      });
+    });
+
+    it('should refuse both operations once the video left the draft status', async () => {
+      const { user } = await createUserWithChannel();
+      const created = await videosService.create(user.id, makeDto());
+      await videoRepository.update(
+        { public_id: created.public_id },
+        { status: VideoStatus.PROCESSING },
+      );
+
+      await expect(
+        videosService.signUploadParts(user.id, created.public_id, [1]),
+      ).rejects.toBeInstanceOf(UploadNotInProgressException);
+      await expect(
+        videosService.listUploadedParts(user.id, created.public_id),
+      ).rejects.toBeInstanceOf(UploadNotInProgressException);
     });
   });
 });

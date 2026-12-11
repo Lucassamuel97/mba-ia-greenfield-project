@@ -5,7 +5,9 @@ import { randomUUID } from 'node:crypto';
 import { DataSource, QueryFailedError, Repository } from 'typeorm';
 import { ChannelsService } from '../channels/channels.service';
 import {
+  InvalidUploadPartsException,
   UnsupportedVideoTypeException,
+  UploadNotInProgressException,
   VideoNotFoundException,
   VideoTooLargeException,
 } from '../common/exceptions/domain.exception';
@@ -13,6 +15,8 @@ import videosConfig from '../config/videos.config';
 import { originalObjectKey } from '../storage/storage.constants';
 import { StorageService } from '../storage/storage.service';
 import type { CreateVideoDto } from './dto/create-video.dto';
+import type { UploadPartUrlsResponseDto } from './dto/upload-part-urls-response.dto';
+import type { UploadPartsResponseDto } from './dto/upload-parts-response.dto';
 import {
   CreateVideoResponseDto,
   VideoResponseDto,
@@ -27,6 +31,9 @@ import {
 
 const PG_UNIQUE_VIOLATION = '23505';
 const PUBLIC_ID_COLUMN = 'public_id';
+
+/** A draft: its upload is still in progress, so it has an upload id. */
+type DraftVideo = Video & { upload_id: string };
 
 type DraftValues = Pick<
   Video,
@@ -137,6 +144,69 @@ export class VideosService {
   }
 
   /**
+   * Signs the URLs the client uses to send the given parts straight to the
+   * storage server. All URLs are valid until `expires_at`.
+   */
+  async signUploadParts(
+    userId: string,
+    publicId: string,
+    partNumbers: number[],
+  ): Promise<UploadPartUrlsResponseDto> {
+    const video = await this.findOwnedDraft(userId, publicId);
+    const partCount = this.partCount(video.declared_size_bytes);
+    if (partNumbers.some((number) => number < 1 || number > partCount)) {
+      throw new InvalidUploadPartsException();
+    }
+
+    const key = originalObjectKey(video.id);
+    const signed = await Promise.all(
+      partNumbers.map(async (partNumber) => ({
+        partNumber,
+        ...(await this.storageService.presignUploadPart(
+          key,
+          video.upload_id,
+          partNumber,
+        )),
+      })),
+    );
+
+    return {
+      parts: signed.map(({ partNumber, url }) => ({
+        part_number: partNumber,
+        url,
+      })),
+      // Each URL is signed on its own; the first to expire bounds them all.
+      expires_at: new Date(
+        Math.min(...signed.map(({ expiresAt }) => expiresAt.getTime())),
+      ),
+    };
+  }
+
+  /**
+   * The parts already stored in the upload of a draft, so that the client
+   * can resume an interrupted upload.
+   */
+  async listUploadedParts(
+    userId: string,
+    publicId: string,
+  ): Promise<UploadPartsResponseDto> {
+    const video = await this.findOwnedDraft(userId, publicId);
+    const parts = await this.storageService.listParts(
+      originalObjectKey(video.id),
+      video.upload_id,
+    );
+
+    return {
+      ...this.uploadPlan(video.declared_size_bytes),
+      parts: parts.map((part) => ({
+        part_number: part.partNumber,
+        size_bytes: part.sizeBytes,
+        etag: part.etag,
+      })),
+    };
+  }
+
+  /**
    * Finds a video by its public id, as long as it belongs to the channel of
    * the given user. A video of another channel is reported exactly like one
    * that does not exist, so nobody learns that it exists.
@@ -152,6 +222,18 @@ export class VideosService {
       throw new VideoNotFoundException();
     }
     return video;
+  }
+
+  /** The owned video, as long as its upload is still in progress. */
+  private async findOwnedDraft(
+    userId: string,
+    publicId: string,
+  ): Promise<DraftVideo> {
+    const video = await this.findOwnedByPublicId(userId, publicId);
+    if (video.status !== VideoStatus.DRAFT || video.upload_id === null) {
+      throw new UploadNotInProgressException();
+    }
+    return video as DraftVideo;
   }
 
   /**
@@ -207,11 +289,14 @@ export class VideosService {
   }
 
   private uploadPlan(sizeBytes: number): VideoUploadPlanDto {
-    const partSizeBytes = this.config.uploadPartSizeBytes;
     return {
-      part_size_bytes: partSizeBytes,
-      part_count: Math.ceil(sizeBytes / partSizeBytes),
+      part_size_bytes: this.config.uploadPartSizeBytes,
+      part_count: this.partCount(sizeBytes),
     };
+  }
+
+  private partCount(sizeBytes: number): number {
+    return Math.ceil(sizeBytes / this.config.uploadPartSizeBytes);
   }
 
   private thumbnailUrl(video: Video): string | null {

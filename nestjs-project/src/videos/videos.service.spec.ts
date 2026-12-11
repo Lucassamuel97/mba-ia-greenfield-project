@@ -4,7 +4,10 @@ import { DataSource, QueryFailedError } from 'typeorm';
 import { ChannelsService } from '../channels/channels.service';
 import type { Channel } from '../channels/entities/channel.entity';
 import {
+  InvalidUploadPartsException,
   UnsupportedVideoTypeException,
+  UploadNotInProgressException,
+  VideoNotFoundException,
   VideoTooLargeException,
 } from '../common/exceptions/domain.exception';
 import videosConfig from '../config/videos.config';
@@ -71,7 +74,17 @@ describe('VideosService', () => {
     createMultipartUpload: jest.fn(),
     abortMultipartUpload: jest.fn(),
     thumbnailPublicUrl: jest.fn(),
+    presignUploadPart: jest.fn(),
+    listParts: jest.fn(),
   };
+  /** The query that looks a video up by public id and owner. */
+  const ownedVideoQuery = {
+    innerJoin: jest.fn(),
+    where: jest.fn(),
+    andWhere: jest.fn(),
+    getOne: jest.fn(),
+  };
+  const videoRepository = { createQueryBuilder: jest.fn() };
   const channelsService = { findByUserId: jest.fn() };
 
   /** The values given to the n-th insert (1-based). */
@@ -123,6 +136,11 @@ describe('VideosService', () => {
       (_entity: unknown, options: { where: { id: string } }) =>
         Promise.resolve(rows.get(options.where.id)),
     );
+    videoRepository.createQueryBuilder.mockReturnValue(ownedVideoQuery);
+    ownedVideoQuery.innerJoin.mockReturnThis();
+    ownedVideoQuery.where.mockReturnThis();
+    ownedVideoQuery.andWhere.mockReturnThis();
+    ownedVideoQuery.getOne.mockResolvedValue(null);
     storageService.createMultipartUpload.mockResolvedValue(UPLOAD_ID);
     storageService.thumbnailPublicUrl.mockImplementation(
       (key: string) => `${THUMBNAILS_URL}/${key}`,
@@ -136,7 +154,7 @@ describe('VideosService', () => {
       providers: [
         VideosService,
         { provide: DataSource, useValue: dataSource },
-        { provide: getRepositoryToken(Video), useValue: {} },
+        { provide: getRepositoryToken(Video), useValue: videoRepository },
         { provide: StorageService, useValue: storageService },
         { provide: ChannelsService, useValue: channelsService },
         {
@@ -405,6 +423,200 @@ describe('VideosService', () => {
         );
 
         expect(logged).toHaveBeenCalledTimes(1);
+      });
+    });
+  });
+
+  describe('upload parts', () => {
+    const PUBLIC_ID = 'abcDEF12345';
+    const VIDEO_ID = 'video-id';
+    const EXPIRES_AT = new Date('2026-12-11T13:00:00.000Z');
+
+    /** A draft of three parts that the owner query finds. */
+    function givenOwnedVideo(overrides: Partial<Video> = {}): Video {
+      const video = Object.assign(new Video(), {
+        id: VIDEO_ID,
+        public_id: PUBLIC_ID,
+        status: VideoStatus.DRAFT,
+        upload_id: UPLOAD_ID,
+        declared_size_bytes: 150_000_000,
+        ...overrides,
+      });
+      ownedVideoQuery.getOne.mockResolvedValue(video);
+      return video;
+    }
+
+    beforeEach(() => {
+      storageService.presignUploadPart.mockImplementation(
+        (key: string, uploadId: string, partNumber: number) =>
+          Promise.resolve({
+            url: `http://storage.public/${key}?uploadId=${uploadId}&partNumber=${partNumber}`,
+            expiresAt: EXPIRES_AT,
+          }),
+      );
+      storageService.listParts.mockResolvedValue([]);
+    });
+
+    describe('signUploadParts', () => {
+      it('should sign one URL per requested part, in the order requested', async () => {
+        givenOwnedVideo();
+
+        const result = await service.signUploadParts(
+          USER_ID,
+          PUBLIC_ID,
+          [3, 1],
+        );
+
+        expect(result).toEqual({
+          parts: [
+            {
+              part_number: 3,
+              url: `http://storage.public/${VIDEO_ID}/original?uploadId=${UPLOAD_ID}&partNumber=3`,
+            },
+            {
+              part_number: 1,
+              url: `http://storage.public/${VIDEO_ID}/original?uploadId=${UPLOAD_ID}&partNumber=1`,
+            },
+          ],
+          expires_at: EXPIRES_AT,
+        });
+        expect(storageService.presignUploadPart).toHaveBeenCalledTimes(2);
+      });
+
+      it('should report the earliest expiration when the URLs expire at different instants', async () => {
+        givenOwnedVideo();
+        const earlier = new Date('2026-12-11T13:00:00.000Z');
+        const later = new Date('2026-12-11T13:00:01.000Z');
+        storageService.presignUploadPart
+          .mockResolvedValueOnce({
+            url: 'http://storage.public/1',
+            expiresAt: later,
+          })
+          .mockResolvedValueOnce({
+            url: 'http://storage.public/2',
+            expiresAt: earlier,
+          });
+
+        const result = await service.signUploadParts(
+          USER_ID,
+          PUBLIC_ID,
+          [1, 2],
+        );
+
+        expect(result.expires_at).toEqual(earlier);
+      });
+
+      it.each([VideoStatus.PROCESSING, VideoStatus.READY, VideoStatus.ERROR])(
+        'should refuse a video in status %s without signing anything',
+        async (status) => {
+          givenOwnedVideo({ status, upload_id: null });
+
+          await expect(
+            service.signUploadParts(USER_ID, PUBLIC_ID, [1]),
+          ).rejects.toBeInstanceOf(UploadNotInProgressException);
+
+          expect(storageService.presignUploadPart).not.toHaveBeenCalled();
+        },
+      );
+
+      it('should accept the last part of the video', async () => {
+        givenOwnedVideo();
+
+        const result = await service.signUploadParts(USER_ID, PUBLIC_ID, [3]);
+
+        expect(result.parts).toHaveLength(1);
+        expect(result.parts[0].part_number).toBe(3);
+      });
+
+      it.each([
+        ['one past the last part', [4]],
+        ['zero', [0]],
+        ['a negative number', [-1]],
+        ['a valid number next to an invalid one', [1, 4]],
+      ])(
+        'should refuse %s without signing anything',
+        async (_case, partNumbers) => {
+          givenOwnedVideo();
+
+          await expect(
+            service.signUploadParts(USER_ID, PUBLIC_ID, partNumbers),
+          ).rejects.toBeInstanceOf(InvalidUploadPartsException);
+
+          expect(storageService.presignUploadPart).not.toHaveBeenCalled();
+        },
+      );
+
+      it('should count the parts from the declared size', async () => {
+        givenOwnedVideo({ declared_size_bytes: PART_SIZE_BYTES + 1 });
+
+        await expect(
+          service.signUploadParts(USER_ID, PUBLIC_ID, [2]),
+        ).resolves.toBeDefined();
+        await expect(
+          service.signUploadParts(USER_ID, PUBLIC_ID, [3]),
+        ).rejects.toBeInstanceOf(InvalidUploadPartsException);
+      });
+
+      it('should report a video the user does not own as not found', async () => {
+        await expect(
+          service.signUploadParts(USER_ID, PUBLIC_ID, [1]),
+        ).rejects.toBeInstanceOf(VideoNotFoundException);
+
+        expect(storageService.presignUploadPart).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('listUploadedParts', () => {
+      it('should return the stored parts with the upload plan', async () => {
+        givenOwnedVideo();
+        storageService.listParts.mockResolvedValue([
+          { partNumber: 1, sizeBytes: PART_SIZE_BYTES, etag: '"etag-1"' },
+          { partNumber: 2, sizeBytes: PART_SIZE_BYTES, etag: '"etag-2"' },
+        ]);
+
+        const result = await service.listUploadedParts(USER_ID, PUBLIC_ID);
+
+        expect(result).toEqual({
+          part_size_bytes: PART_SIZE_BYTES,
+          part_count: 3,
+          parts: [
+            { part_number: 1, size_bytes: PART_SIZE_BYTES, etag: '"etag-1"' },
+            { part_number: 2, size_bytes: PART_SIZE_BYTES, etag: '"etag-2"' },
+          ],
+        });
+        expect(storageService.listParts).toHaveBeenCalledWith(
+          `${VIDEO_ID}/original`,
+          UPLOAD_ID,
+        );
+      });
+
+      it('should return an empty list when no part was sent yet', async () => {
+        givenOwnedVideo();
+
+        const result = await service.listUploadedParts(USER_ID, PUBLIC_ID);
+
+        expect(result.parts).toEqual([]);
+      });
+
+      it.each([VideoStatus.PROCESSING, VideoStatus.READY, VideoStatus.ERROR])(
+        'should refuse a video in status %s without asking the storage',
+        async (status) => {
+          givenOwnedVideo({ status, upload_id: null });
+
+          await expect(
+            service.listUploadedParts(USER_ID, PUBLIC_ID),
+          ).rejects.toBeInstanceOf(UploadNotInProgressException);
+
+          expect(storageService.listParts).not.toHaveBeenCalled();
+        },
+      );
+
+      it('should report a video the user does not own as not found', async () => {
+        await expect(
+          service.listUploadedParts(USER_ID, PUBLIC_ID),
+        ).rejects.toBeInstanceOf(VideoNotFoundException);
+
+        expect(storageService.listParts).not.toHaveBeenCalled();
       });
     });
   });
