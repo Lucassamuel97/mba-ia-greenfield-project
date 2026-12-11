@@ -1,0 +1,240 @@
+import { ConfigModule } from '@nestjs/config';
+import { Test, type TestingModule } from '@nestjs/testing';
+import { TypeOrmModule } from '@nestjs/typeorm';
+import { DataSource, QueryFailedError, type Repository } from 'typeorm';
+import { RefreshToken } from '../auth/entities/refresh-token.entity';
+import { VerificationToken } from '../auth/entities/verification-token.entity';
+import { Channel } from '../channels/entities/channel.entity';
+import storageConfig from '../config/storage.config';
+import videosConfig from '../config/videos.config';
+import { originalObjectKey } from '../storage/storage.constants';
+import { StorageUploadNotFoundError } from '../storage/storage.errors';
+import { StorageService } from '../storage/storage.service';
+import {
+  cleanAllTables,
+  createTestDataSource,
+} from '../test/create-test-data-source';
+import { createTestStorageConfig, removeTestBuckets } from '../test/storage';
+import { User } from '../users/entities/user.entity';
+import type { CreateVideoDto } from './dto/create-video.dto';
+import { Video, VideoStatus } from './entities/video.entity';
+import * as publicIdUtil from './public-id.util';
+import { MAX_PUBLIC_ID_ATTEMPTS } from './videos.constants';
+import { VideosModule } from './videos.module';
+import { VideosService } from './videos.service';
+
+const ALL_ENTITIES = [User, Channel, Video, RefreshToken, VerificationToken];
+
+describe('VideosService (integration)', () => {
+  const storageTestConfig = createTestStorageConfig();
+  let module: TestingModule;
+  let dataSource: DataSource;
+  let videosService: VideosService;
+  let storageService: StorageService;
+  let videoRepository: Repository<Video>;
+  let counter = 0;
+
+  beforeAll(async () => {
+    await removeTestBuckets(storageTestConfig);
+
+    module = await Test.createTestingModule({
+      imports: [
+        ConfigModule.forRoot({
+          isGlobal: true,
+          load: [storageConfig, videosConfig],
+        }),
+        TypeOrmModule.forRoot(createTestDataSource(ALL_ENTITIES).options),
+        VideosModule,
+      ],
+    })
+      .overrideProvider(storageConfig.KEY)
+      .useValue(storageTestConfig)
+      .compile();
+    // init() runs the bootstrap that creates the test buckets.
+    await module.init();
+
+    dataSource = module.get(DataSource);
+    videosService = module.get(VideosService);
+    storageService = module.get(StorageService);
+    videoRepository = dataSource.getRepository(Video);
+  });
+
+  afterAll(async () => {
+    await module?.close();
+    await removeTestBuckets(storageTestConfig);
+  });
+
+  beforeEach(async () => {
+    await cleanAllTables(dataSource);
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  async function createUserWithChannel(): Promise<{
+    user: User;
+    channel: Channel;
+  }> {
+    const suffix = ++counter;
+    const user = await dataSource.getRepository(User).save(
+      dataSource.getRepository(User).create({
+        email: `videos_svc_${suffix}@example.com`,
+        password: 'hashed',
+      }),
+    );
+    const channel = await dataSource.getRepository(Channel).save(
+      dataSource.getRepository(Channel).create({
+        name: `Channel ${suffix}`,
+        nickname: `videos_svc_${suffix}`,
+        user_id: user.id,
+      }),
+    );
+    return { user, channel };
+  }
+
+  function makeDto(overrides: Partial<CreateVideoDto> = {}): CreateVideoDto {
+    return {
+      filename: 'Minha Aula.mp4',
+      content_type: 'video/mp4',
+      size_bytes: 150_000_000,
+      ...overrides,
+    };
+  }
+
+  describe('create', () => {
+    it('should persist the draft in the channel of the user', async () => {
+      const { user, channel } = await createUserWithChannel();
+      await createUserWithChannel();
+
+      const result = await videosService.create(user.id, makeDto());
+
+      const row = await videoRepository.findOneByOrFail({
+        public_id: result.public_id,
+      });
+      expect(row.channel_id).toBe(channel.id);
+      expect(row.status).toBe(VideoStatus.DRAFT);
+      expect(row.title).toBe('Minha Aula');
+      expect(row.original_filename).toBe('Minha Aula.mp4');
+      expect(row.content_type).toBe('video/mp4');
+      expect(row.declared_size_bytes).toBe(150_000_000);
+      expect(row.size_bytes).toBeNull();
+      expect(row.upload_id).toEqual(expect.any(String));
+      expect(await videoRepository.count()).toBe(1);
+    });
+
+    it('should return what the database stored, with the declared size and no metadata', async () => {
+      const { user } = await createUserWithChannel();
+
+      const result = await videosService.create(user.id, makeDto());
+
+      const row = await videoRepository.findOneByOrFail({
+        public_id: result.public_id,
+      });
+      expect(result.public_id).toMatch(/^[A-Za-z0-9_-]{11}$/);
+      expect(result.status).toBe(VideoStatus.DRAFT);
+      expect(result.size_bytes).toBe(150_000_000);
+      expect(result.duration_seconds).toBeNull();
+      expect(result.thumbnail_url).toBeNull();
+      expect(result.failure_reason).toBeNull();
+      expect(result.created_at).toEqual(row.created_at);
+      expect(result.updated_at).toEqual(row.updated_at);
+      expect(result).not.toHaveProperty('id');
+      expect(result).not.toHaveProperty('channel_id');
+      expect(result).not.toHaveProperty('upload_id');
+    });
+
+    it('should start a multipart upload without parts under the key of the video', async () => {
+      const { user } = await createUserWithChannel();
+
+      const result = await videosService.create(user.id, makeDto());
+
+      const row = await videoRepository.findOneByOrFail({
+        public_id: result.public_id,
+      });
+      const parts = await storageService.listParts(
+        originalObjectKey(row.id),
+        row.upload_id!,
+      );
+      expect(parts).toEqual([]);
+    });
+
+    it('should keep the declared size of a 10 GiB file exact', async () => {
+      const { user } = await createUserWithChannel();
+      const tenGib = 10 * 1024 ** 3;
+
+      const result = await videosService.create(
+        user.id,
+        makeDto({ size_bytes: tenGib }),
+      );
+
+      const row = await videoRepository.findOneByOrFail({
+        public_id: result.public_id,
+      });
+      expect(row.declared_size_bytes).toBe(tenGib);
+      expect(result.size_bytes).toBe(tenGib);
+      expect(result.upload.part_count).toBe(160);
+    });
+
+    it('should give a different public id to each video of the same user', async () => {
+      const { user } = await createUserWithChannel();
+
+      const first = await videosService.create(user.id, makeDto());
+      const second = await videosService.create(user.id, makeDto());
+
+      expect(second.public_id).not.toBe(first.public_id);
+      expect(await videoRepository.count()).toBe(2);
+    });
+
+    it('should recover from a public id that is already taken', async () => {
+      const { user } = await createUserWithChannel();
+      const first = await videosService.create(user.id, makeDto());
+      const generate = jest
+        .spyOn(publicIdUtil, 'generatePublicId')
+        .mockReturnValueOnce(first.public_id)
+        .mockReturnValueOnce(first.public_id);
+
+      const second = await videosService.create(
+        user.id,
+        makeDto({ filename: 'Outra.webm', content_type: 'video/webm' }),
+      );
+
+      // Two colliding tries, then one with a free id.
+      expect(generate).toHaveBeenCalledTimes(3);
+      expect(second.public_id).not.toBe(first.public_id);
+      const row = await videoRepository.findOneByOrFail({
+        public_id: second.public_id,
+      });
+      expect(row.title).toBe('Outra');
+      expect(
+        await storageService.listParts(
+          originalObjectKey(row.id),
+          row.upload_id!,
+        ),
+      ).toEqual([]);
+      expect(await videoRepository.count()).toBe(2);
+    });
+
+    it('should abort the upload and keep no draft when no free public id is found', async () => {
+      const { user } = await createUserWithChannel();
+      const first = await videosService.create(user.id, makeDto());
+      const generate = jest
+        .spyOn(publicIdUtil, 'generatePublicId')
+        .mockReturnValue(first.public_id);
+      const createUpload = jest.spyOn(storageService, 'createMultipartUpload');
+
+      await expect(
+        videosService.create(user.id, makeDto()),
+      ).rejects.toBeInstanceOf(QueryFailedError);
+
+      expect(generate).toHaveBeenCalledTimes(MAX_PUBLIC_ID_ATTEMPTS);
+      expect(await videoRepository.count()).toBe(1);
+      const [key] = createUpload.mock.calls[0];
+      const uploadId = (await createUpload.mock.results[0].value) as string;
+      // The upload the failed attempt started no longer exists in storage.
+      await expect(
+        storageService.listParts(key, uploadId),
+      ).rejects.toBeInstanceOf(StorageUploadNotFoundError);
+    });
+  });
+});

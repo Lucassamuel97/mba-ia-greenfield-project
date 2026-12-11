@@ -1,0 +1,193 @@
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import type { ConfigType } from '@nestjs/config';
+import { randomUUID } from 'node:crypto';
+import { DataSource, QueryFailedError } from 'typeorm';
+import { ChannelsService } from '../channels/channels.service';
+import {
+  UnsupportedVideoTypeException,
+  VideoTooLargeException,
+} from '../common/exceptions/domain.exception';
+import videosConfig from '../config/videos.config';
+import { originalObjectKey } from '../storage/storage.constants';
+import { StorageService } from '../storage/storage.service';
+import type { CreateVideoDto } from './dto/create-video.dto';
+import {
+  CreateVideoResponseDto,
+  type VideoUploadPlanDto,
+} from './dto/video-response.dto';
+import { Video, VideoStatus } from './entities/video.entity';
+import { generatePublicId } from './public-id.util';
+import {
+  ALLOWED_VIDEO_CONTENT_TYPES,
+  MAX_PUBLIC_ID_ATTEMPTS,
+} from './videos.constants';
+
+const PG_UNIQUE_VIOLATION = '23505';
+const PUBLIC_ID_COLUMN = 'public_id';
+
+type DraftValues = Pick<
+  Video,
+  | 'id'
+  | 'channel_id'
+  | 'title'
+  | 'original_filename'
+  | 'content_type'
+  | 'declared_size_bytes'
+  | 'upload_id'
+>;
+
+function isPublicIdCollision(error: unknown): boolean {
+  if (!(error instanceof QueryFailedError)) return false;
+  // TypeORM copies the pg driver error fields (code, detail) onto QueryFailedError
+  const { code, detail } = error as QueryFailedError & {
+    code?: unknown;
+    detail?: unknown;
+  };
+  return (
+    code === PG_UNIQUE_VIOLATION &&
+    typeof detail === 'string' &&
+    detail.includes(PUBLIC_ID_COLUMN)
+  );
+}
+
+/** The file name without its extension; the whole name when it has none. */
+function titleFromFilename(filename: string): string {
+  const lastDot = filename.lastIndexOf('.');
+  return lastDot > 0 ? filename.slice(0, lastDot) : filename;
+}
+
+@Injectable()
+export class VideosService {
+  private readonly logger = new Logger(VideosService.name);
+
+  constructor(
+    private readonly dataSource: DataSource,
+    private readonly storageService: StorageService,
+    private readonly channelsService: ChannelsService,
+    @Inject(videosConfig.KEY)
+    private readonly config: ConfigType<typeof videosConfig>,
+  ) {}
+
+  /**
+   * Creates the draft of a video in the user's channel and starts its
+   * multipart upload. The file itself never passes through the API.
+   */
+  async create(
+    userId: string,
+    dto: CreateVideoDto,
+  ): Promise<CreateVideoResponseDto> {
+    if (
+      !(ALLOWED_VIDEO_CONTENT_TYPES as readonly string[]).includes(
+        dto.content_type,
+      )
+    ) {
+      throw new UnsupportedVideoTypeException();
+    }
+    if (dto.size_bytes > this.config.maxSizeBytes) {
+      throw new VideoTooLargeException();
+    }
+
+    const channel = await this.channelsService.findByUserId(userId);
+    if (!channel) {
+      // Every user gets a channel at registration, so this is a broken invariant.
+      throw new Error(`User ${userId} has no channel`);
+    }
+
+    // The id is chosen here because it names the object in storage, and the
+    // upload has to exist before the row that points to it.
+    const id = randomUUID();
+    const key = originalObjectKey(id);
+    const uploadId = await this.storageService.createMultipartUpload(
+      key,
+      dto.content_type,
+    );
+
+    let video: Video;
+    try {
+      video = await this.insertDraft({
+        id,
+        channel_id: channel.id,
+        title: titleFromFilename(dto.filename),
+        original_filename: dto.filename,
+        content_type: dto.content_type,
+        declared_size_bytes: dto.size_bytes,
+        upload_id: uploadId,
+      });
+    } catch (error) {
+      await this.abortOrphanUpload(key, uploadId);
+      throw error;
+    }
+
+    return CreateVideoResponseDto.fromVideoAndPlan(
+      video,
+      this.thumbnailUrl(video),
+      this.uploadPlan(dto.size_bytes),
+    );
+  }
+
+  /**
+   * Inserts the draft with a new public id. When the id is already taken it
+   * tries again with another one; each try runs inside a savepoint, because
+   * PostgreSQL refuses further statements in a transaction after an error.
+   */
+  private async insertDraft(values: DraftValues): Promise<Video> {
+    return this.dataSource.transaction(async (manager) => {
+      for (let attempt = 1; ; attempt++) {
+        const savepoint = `public_id_attempt_${attempt}`;
+        await manager.query(`SAVEPOINT ${savepoint}`);
+        try {
+          await manager.insert(Video, {
+            ...values,
+            public_id: generatePublicId(),
+            status: VideoStatus.DRAFT,
+          });
+          await manager.query(`RELEASE SAVEPOINT ${savepoint}`);
+          break;
+        } catch (error) {
+          await manager.query(`ROLLBACK TO SAVEPOINT ${savepoint}`);
+          if (
+            !isPublicIdCollision(error) ||
+            attempt === MAX_PUBLIC_ID_ATTEMPTS
+          ) {
+            throw error;
+          }
+        }
+      }
+      // Read the row back so every column carries what the database stored.
+      return manager.findOneOrFail(Video, { where: { id: values.id } });
+    });
+  }
+
+  /**
+   * Cancels the upload of a draft that could not be saved. A failure here is
+   * only logged, so the caller still receives the error that caused it; the
+   * storage server discards abandoned uploads by itself.
+   */
+  private async abortOrphanUpload(
+    key: string,
+    uploadId: string,
+  ): Promise<void> {
+    try {
+      await this.storageService.abortMultipartUpload(key, uploadId);
+    } catch (abortError) {
+      this.logger.error(
+        `Could not abort the multipart upload of ${key} after the draft failed to be saved`,
+        abortError instanceof Error ? abortError.stack : String(abortError),
+      );
+    }
+  }
+
+  private uploadPlan(sizeBytes: number): VideoUploadPlanDto {
+    const partSizeBytes = this.config.uploadPartSizeBytes;
+    return {
+      part_size_bytes: partSizeBytes,
+      part_count: Math.ceil(sizeBytes / partSizeBytes),
+    };
+  }
+
+  private thumbnailUrl(video: Video): string | null {
+    return video.thumbnail_key
+      ? this.storageService.thumbnailPublicUrl(video.thumbnail_key)
+      : null;
+  }
+}

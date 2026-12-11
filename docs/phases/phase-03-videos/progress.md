@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 6/16 completed
+**SIs:** 7/16 completed
 
 ### SI-03.1 — Infra: storage, Redis e FFmpeg no ambiente Docker
 - **Status:** completed
@@ -71,9 +71,21 @@
   - Os dois runs do Jest imprimiram o aviso do Node ``Warning: `--localstorage-file` was provided without a valid path``. Não investiguei a origem nem se já aparecia antes deste SI.
 
 ### SI-03.7 — Endpoint POST /videos
-- **Status:** pending
-- **Tests:** no tests
-- **Observations:** none
+- **Status:** completed
+- **Tests:** 52 passing (`src/videos/public-id.util.spec.ts` — 3; `src/videos/videos.service.spec.ts` — 29; `src/videos/videos.service.integration-spec.ts` — 7; `src/channels/channels.service.integration-spec.ts` — 5, sendo 2 novos; `src/videos/videos.module.spec.ts` — 1; `test/videos-create.e2e-spec.ts` — 7)
+- **Observations:**
+  - **O bootstrap do storage agora roda na subida da API.** O `VideosModule` importa o `StorageModule`, então toda suíte que sobe o `AppModule` sem trocar a configuração de storage (`auth`, `swagger`, `app`, `openapi-export`) cria ou confere os buckets de desenvolvimento no MinIO. `test/app.e2e-spec.ts` (1 teste) e `src/openapi-export.integration-spec.ts` (9 testes) foram rodados como verificação e passam; as suítes `auth` e `swagger` ficam para a verificação final.
+  - Além do plano: `test/support/video-test-app.ts`, helper compartilhado dos E2E de vídeos (sobe o `AppModule` como no `main.ts` com os buckets e o prefixo de fila de teste, e cria usuário pelo fluxo real de registro, confirmação e login). Os outros cinco E2E desta fase usam o mesmo setup.
+  - Além do plano: `src/videos/videos.constants.ts`, com a lista de tipos aceitos (`video/mp4`, `video/webm`) e o máximo de 5 tentativas de `public_id`. O `videosConfig` só carrega tamanho máximo e tamanho de parte.
+  - O rascunho é gravado com `insert` e relido na mesma transação, para a resposta trazer exatamente o que o banco guardou (`created_at`, `updated_at`, colunas nulas).
+  - Se abortar o multipart upload também falhar na compensação, o erro do abort é só registrado em log e quem chamou recebe o erro original da inserção; as partes órfãs ficam para a limpeza do próprio storage.
+  - Além da tabela de testes: o teste de integração cobre também a colisão de `public_id` e a compensação contra o banco e o storage reais (o SAVEPOINT só é provado com PostgreSQL de verdade).
+  - Um nome sem extensão ou que começa com ponto (`.mp4`) vira o título inteiro; `content_type` é comparado de forma exata (`VIDEO/MP4` é recusado).
+  - Usuário sem canal faz `create` lançar um erro genérico (resposta `500`): todo usuário ganha canal no registro, então o caso é uma invariante quebrada e não tem código no catálogo.
+  - 1 rodada de correção de lint depois da primeira execução (dois erros de tipagem em arquivos de teste); os testes já passavam.
+  - Fora de escopo (sugestão de tarefa): a detecção de violação de unicidade por coluna está repetida em `channels.service.ts` e `videos.service.ts`; um utilitário único em `src/common/` serviria aos dois.
+  - Fora de escopo (para avaliar no SI-03.9): o `ThrottlerGuard` global da Fase 02 limita cada rota a 10 requisições por minuto por IP, e isso vale também para as rotas de `/videos`. Um upload de 10 GiB tem 160 partes; se o cliente pedir as URLs em lotes pequenos, pode bater no limite.
+  - O aviso de depreciação do driver `pg` continua aparecendo nas suítes que usam `synchronize`; já aparecia no SI-03.5.
 
 ### SI-03.8 — Endpoint GET /videos/:publicId
 - **Status:** pending
