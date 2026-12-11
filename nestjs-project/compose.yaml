@@ -17,6 +17,37 @@ services:
       redis:
         condition: service_healthy
 
+  # Processes uploaded videos (metadata and thumbnail). Same image and code
+  # as the API, started through the worker entrypoint; it serves no HTTP, so
+  # no port is published.
+  video-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    # `docker compose stop` signals only the first process of the container,
+    # and neither npm nor the Nest CLI in watch mode pass the signal on to
+    # the application. This wrapper does: it asks the worker to stop, waits
+    # until it has finished the job in progress and exited, and ends with 0.
+    command:
+      - sh
+      - -c
+      - |
+        trap 'pkill -TERM -f "dist/worker$$"; while pgrep -f "dist/worker$$" > /dev/null; do sleep 0.2; done; exit 0' TERM
+        npm run start:worker:dev &
+        wait $$!
+    # Long enough for the job in progress to finish: the media tools may run
+    # for up to 5 minutes on one video before timing out.
+    stop_grace_period: 5m
+    volumes:
+      - .:/home/node/app
+    depends_on:
+      db:
+        condition: service_healthy
+      minio:
+        condition: service_started
+      redis:
+        condition: service_healthy
+
   db:
     image: postgres:17
     ports:

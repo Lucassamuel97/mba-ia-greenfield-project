@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 13/16 completed
+**SIs:** 14/16 completed
 
 ### SI-03.1 — Infra: storage, Redis e FFmpeg no ambiente Docker
 - **Status:** completed
@@ -156,9 +156,18 @@
   - `video-processing-worker.module.spec.ts` abre conexão real com banco e Redis apesar do sufixo de teste unitário. Segue o caminho que o plano define e o padrão de `videos.module.spec.ts`; a regra de sufixos do `nestjs-project/CLAUDE.md` pediria `integration-spec`. Fora de escopo aqui.
 
 ### SI-03.14 — Entrypoint do worker e serviço no Compose
-- **Status:** pending
-- **Tests:** no tests
-- **Observations:** none
+- **Status:** completed
+- **Tests:** 36 passing (`src/worker.module.integration-spec.ts` — 3; `src/app.module.integration-spec.ts` — 3; rodados por dependerem do que mudou: `src/videos/videos.module.spec.ts` — 1, `src/videos/processing/video.processor.integration-spec.ts` — 6, `src/config/env.validation.integration-spec.ts` — 15, `test/app.e2e-spec.ts` — 1, `test/videos-upload-complete.e2e-spec.ts` — 7)
+- **Observations:**
+  - **Nest CLI (pedido pela ação 3):** a opção de arquivo de entrada é `--entryFile`, conferida na documentação. Os scripts são `nest start --entryFile worker` e `nest start --watch --entryFile worker`.
+  - **Ponto comum de configuração:** `src/config/root-modules.ts` declara os três módulos de infraestrutura (`ConfigModule`, TypeORM e BullMQ) usados por `AppModule` e `WorkerModule`. `createTestQueueRootModule` passou a devolver a mesma fábrica, o que resolve a duplicação apontada no SI-03.6.
+  - **Escolha além do plano — entidades no `WorkerModule`:** a conexão usa `autoLoadEntities`, então só carrega entidades registradas por algum módulo. `Video` se relaciona com `Channel`, e `Channel` com `User`; o `WorkerModule` registra as duas com `TypeOrmModule.forFeature`. Uma relação nova a partir de `User` ou `Channel` exige atualizar essa lista; o teste de integração do `WorkerModule` falha se a conexão não subir.
+  - **Escolha além do plano — comando do serviço:** com `command: npm run start:worker:dev`, `docker compose stop` terminava com código `1` e o worker não recebia o sinal, porque nem o npm nem o Nest CLI em modo watch o repassam. O serviço usa um `sh` que repassa `SIGTERM` ao processo do worker, espera ele sair e termina com `0`. Também defini `stop_grace_period: 5m`, para a parada não matar um job em andamento. O código `0` vem desse `sh`; o processo Node encerra pelo próprio sinal depois de fechar o worker, que é o comportamento do `enableShutdownHooks()`.
+  - **Critérios conferidos no Compose:** `video-worker` em execução e sem porta publicada; exatamente um worker conectado à fila de desenvolvimento; `docker compose stop video-worker` com código de saída `0` (em menos de 1 s, sem job em andamento).
+  - **Fluxo com o worker do Compose, conferido sem o servidor HTTP:** um script temporário subiu o `AppModule` como contexto de aplicação com a configuração de desenvolvimento, criou o rascunho e concluiu o upload pelo `VideosService`. Com o worker parado, o vídeo ficou em `processing` e o job em espera; ao religar o serviço, chegou a `ready` com metadados e thumbnail; um segundo vídeo, com o worker já ligado, também. A parte enviada foi gravada pelo endpoint interno do storage, não pela URL assinada do cliente. As rotas HTTP desse fluxo estão cobertas pelos E2E, mas o servidor de desenvolvimento não foi iniciado. Os dados criados na verificação foram removidos.
+  - **Não verificado:** parar o serviço com um job em andamento (a espera pelo job é comportamento documentado do `worker.close()` do BullMQ, exercitado só sem job ativo); o script `start:worker` sem watch.
+  - **Risco conhecido:** API e worker em modo watch compilam para o mesmo `dist/`, e cada `nest start` apaga esse diretório ao iniciar. Rodei `nest build` com o worker em execução e ele continuou processando, mas um reinício de um processo no instante em que o outro apaga o `dist/` pode falhar até a próxima compilação.
+  - O serviço `video-worker` ficou em execução no Compose depois deste SI.
 
 ### SI-03.15 — Endpoints de reprodução e download
 - **Status:** pending

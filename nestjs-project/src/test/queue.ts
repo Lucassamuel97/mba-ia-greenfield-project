@@ -1,8 +1,8 @@
-import { BullModule } from '@nestjs/bullmq';
 import type { DynamicModule } from '@nestjs/common';
 import type { ConfigType } from '@nestjs/config';
 import type { Queue } from 'bullmq';
 import queueConfig from '../config/queue.config';
+import { createQueueRootModule } from '../config/root-modules';
 
 export type QueueConfig = ConfigType<typeof queueConfig>;
 
@@ -30,16 +30,10 @@ export async function emptyTestQueue(queue: Queue): Promise<void> {
 }
 
 /**
- * The root queue connection, registered the way `AppModule` does it. For
- * test modules that use a queue without loading `AppModule`; they also need
- * a global `ConfigModule` that loads `queueConfig`.
+ * The root queue connection, the same one `AppModule` and `WorkerModule`
+ * register. For test modules that use a queue without loading either; they
+ * also need a global `ConfigModule` that loads `queueConfig`.
  */
 export function createTestQueueRootModule(): DynamicModule {
-  return BullModule.forRootAsync({
-    inject: [queueConfig.KEY],
-    useFactory: (config: QueueConfig) => ({
-      connection: { host: config.host, port: config.port },
-      prefix: config.prefix,
-    }),
-  });
+  return createQueueRootModule();
 }
