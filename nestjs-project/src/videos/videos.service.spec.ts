@@ -631,6 +631,27 @@ describe('VideosService', () => {
         },
       );
 
+      it('should report the upload as not in progress when the storage no longer has it', async () => {
+        givenOwnedVideo();
+        storageService.listParts.mockRejectedValue(
+          new StorageUploadNotFoundError(),
+        );
+
+        await expect(
+          service.listUploadedParts(USER_ID, PUBLIC_ID),
+        ).rejects.toBeInstanceOf(UploadNotInProgressException);
+      });
+
+      it('should let any other storage failure through unchanged', async () => {
+        givenOwnedVideo();
+        const storageDown = new Error('storage is down');
+        storageService.listParts.mockRejectedValue(storageDown);
+
+        await expect(
+          service.listUploadedParts(USER_ID, PUBLIC_ID),
+        ).rejects.toBe(storageDown);
+      });
+
       it('should report a video the user does not own as not found', async () => {
         await expect(
           service.listUploadedParts(USER_ID, PUBLIC_ID),

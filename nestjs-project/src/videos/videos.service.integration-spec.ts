@@ -404,6 +404,29 @@ describe('VideosService (integration)', () => {
         videosService.listUploadedParts(user.id, created.public_id),
       ).rejects.toBeInstanceOf(UploadNotInProgressException);
     });
+
+    it('should report the upload as not in progress when the storage already discarded it, keeping the draft', async () => {
+      const { user } = await createUserWithChannel();
+      const created = await videosService.create(user.id, makeDto());
+      const draft = await videoRepository.findOneByOrFail({
+        public_id: created.public_id,
+      });
+      // What the storage does by itself to an upload left unfinished.
+      await storageService.abortMultipartUpload(
+        originalObjectKey(draft.id),
+        draft.upload_id!,
+      );
+
+      await expect(
+        videosService.listUploadedParts(user.id, created.public_id),
+      ).rejects.toBeInstanceOf(UploadNotInProgressException);
+
+      const unchanged = await videoRepository.findOneByOrFail({
+        public_id: created.public_id,
+      });
+      expect(unchanged.status).toBe(VideoStatus.DRAFT);
+      expect(unchanged.upload_id).toBe(draft.upload_id);
+    });
   });
 
   describe('completeUpload', () => {

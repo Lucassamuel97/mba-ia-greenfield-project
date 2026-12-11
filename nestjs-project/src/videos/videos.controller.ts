@@ -192,7 +192,8 @@ export class VideosController {
   })
   @ApiResponse({
     status: 409,
-    description: 'The video is not a draft, so no upload is in progress',
+    description:
+      'The video is not a draft, or the storage server no longer has its upload, so no upload is in progress',
     schema: { $ref: getSchemaPath(ApiErrorEnvelope) },
   })
   async listUploadedParts(

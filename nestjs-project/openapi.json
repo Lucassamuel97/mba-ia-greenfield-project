@@ -713,7 +713,7 @@
             }
           },
           "409": {
-            "description": "The video is not a draft, so no upload is in progress",
+            "description": "The video is not a draft, or the storage server no longer has its upload, so no upload is in progress",
             "content": {
               "application/json": {
                 "schema": {

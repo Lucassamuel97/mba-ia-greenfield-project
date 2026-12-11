@@ -18,7 +18,7 @@ import {
   StorageInvalidPartsError,
   StorageUploadNotFoundError,
 } from '../storage/storage.errors';
-import { StorageService } from '../storage/storage.service';
+import { StorageService, type StoragePart } from '../storage/storage.service';
 import type { CompletedPartDto } from './dto/complete-upload.dto';
 import type { CreateVideoDto } from './dto/create-video.dto';
 import type { MediaUrlResponseDto } from './dto/media-url-response.dto';
@@ -204,10 +204,7 @@ export class VideosService {
     publicId: string,
   ): Promise<UploadPartsResponseDto> {
     const video = await this.findOwnedDraft(userId, publicId);
-    const parts = await this.storageService.listParts(
-      originalObjectKey(video.id),
-      video.upload_id,
-    );
+    const parts = await this.listStoredParts(video);
 
     return {
       ...this.uploadPlan(video.declared_size_bytes),
@@ -316,6 +313,25 @@ export class VideosService {
       throw new VideoNotFoundException();
     }
     return video;
+  }
+
+  /**
+   * The parts the storage holds for the upload of a draft. The storage
+   * discards uploads left unfinished for too long; a draft whose upload is
+   * gone has nothing to resume, so it is reported as not in progress.
+   */
+  private async listStoredParts(video: DraftVideo): Promise<StoragePart[]> {
+    try {
+      return await this.storageService.listParts(
+        originalObjectKey(video.id),
+        video.upload_id,
+      );
+    } catch (error) {
+      if (error instanceof StorageUploadNotFoundError) {
+        throw new UploadNotInProgressException();
+      }
+      throw error;
+    }
   }
 
   /** The owned video, as long as it has been processed. */

@@ -712,7 +712,7 @@ Lista as partes já armazenadas, para que o cliente retome um upload interrompid
 
 **Error responses:**
 - 404 VIDEO_NOT_FOUND: quando não existe vídeo com esse `public_id` ou ele pertence a outro canal
-- 409 UPLOAD_NOT_IN_PROGRESS: quando o vídeo não está em `draft`
+- 409 UPLOAD_NOT_IN_PROGRESS: quando o vídeo não está em `draft`, ou quando está em `draft` mas o storage já descartou o multipart upload (limpeza de uploads abandonados)
 - 401: quando o access token está ausente ou inválido
 
 ---
@@ -838,7 +838,7 @@ O campo `error` carrega o código de domínio do catálogo. Em erros de validaç
 | VIDEO_NOT_FOUND | 404 | Video not found | Qualquer rota `/videos/:publicId` quando não existe vídeo com esse `public_id` ou ele pertence a outro canal |
 | UNSUPPORTED_VIDEO_TYPE | 422 | Video content type is not supported | `POST /videos` com `content_type` fora de `video/mp4` e `video/webm` |
 | VIDEO_TOO_LARGE | 422 | Video exceeds the maximum allowed size | `POST /videos` com `size_bytes` acima de 10 GiB; `POST /videos/:publicId/upload/complete` quando o tamanho real armazenado excede 10 GiB |
-| UPLOAD_NOT_IN_PROGRESS | 409 | Video upload is not in progress | `POST /videos/:publicId/upload/part-urls`, `GET /videos/:publicId/upload/parts` ou `DELETE /videos/:publicId/upload` quando o vídeo não está em `draft` |
+| UPLOAD_NOT_IN_PROGRESS | 409 | Video upload is not in progress | `POST /videos/:publicId/upload/part-urls`, `GET /videos/:publicId/upload/parts` ou `DELETE /videos/:publicId/upload` quando o vídeo não está em `draft`; `GET /videos/:publicId/upload/parts` também quando o vídeo está em `draft` mas o storage já descartou o multipart upload |
 | INVALID_UPLOAD_PARTS | 422 | Upload parts are invalid | `POST /videos/:publicId/upload/part-urls` com número de parte fora de 1 a `part_count`; `POST /videos/:publicId/upload/complete` quando o storage rejeita a lista de partes |
 | VIDEO_NOT_READY | 409 | Video is not ready | `GET /videos/:publicId/playback-url` ou `GET /videos/:publicId/download-url` quando o vídeo não está em `ready` |
 
