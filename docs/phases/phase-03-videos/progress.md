@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 9/16 completed
+**SIs:** 10/16 completed
 
 ### SI-03.1 — Infra: storage, Redis e FFmpeg no ambiente Docker
 - **Status:** completed
@@ -111,9 +111,19 @@
   - Além da tabela de testes: os testes unitários cobrem também a ordem das partes, o `expires_at` mais cedo, a última parte válida e o vídeo de outro usuário.
 
 ### SI-03.10 — Endpoint POST /videos/:publicId/upload/complete
-- **Status:** pending
-- **Tests:** no tests
-- **Observations:** none
+- **Status:** completed
+- **Tests:** 90 passing (`src/videos/videos.service.spec.ts` — 63, sendo 16 novos; `src/videos/videos.service.integration-spec.ts` — 19, sendo 5 novos; `src/videos/videos.module.spec.ts` — 1; `test/videos-upload-complete.e2e-spec.ts` — 7). Também passam os E2E `videos-upload-parts` (7), `videos-create` (7), `videos-get` (4) e `app` (1), e `video-processing.producer.integration-spec.ts` (4), que usam os helpers alterados
+- **Observations:**
+  - **Escolha além do plano — rascunho cujo multipart upload sumiu do storage.** O plano diz que o vídeo é relido e tratado pelo status em que estiver, mas não define o caso em que ele continua em `draft`. Ficou assim: se o objeto final já existe (uma chamada anterior concluiu no storage e parou antes de gravar o status), a chamada termina a transição para `processing` e publica o job; se não existe objeto (upload descartado), responde `422 INVALID_UPLOAD_PARTS`. Vídeo apagado nesse meio-tempo responde `404`.
+  - A verificação de tamanho soma todas as partes armazenadas no multipart upload, não só as listadas no body: é o teto do objeto final.
+  - As partes vão ao storage na ordem em que o cliente as mandou, sem reordenar; ordem inválida é recusada pelo storage e vira `422 INVALID_UPLOAD_PARTS`, como o contrato prevê.
+  - O body não tem limite máximo de itens em `parts` (o contrato só exige ao menos 1); o limite prático é o tamanho do body aceito pelo Express.
+  - Se a publicação do job falhar, a requisição falha depois de o status já estar em `processing`; repetir a chamada publica o job de novo (coberto por teste unitário e de integração). É a janela aceita pela TD-09: nada repara sozinho um vídeo em `processing` sem job.
+  - No caminho do tamanho excedido, o multipart upload é abortado antes de o rascunho ser apagado. Se a remoção da linha falhar depois do abort, o rascunho fica sem upload e a próxima conclusão responde `422 INVALID_UPLOAD_PARTS`.
+  - **Não verificado:** duas conclusões simultâneas de verdade para o mesmo vídeo. A atualização é condicional ao status `draft` e o caso "upload já não existe" está coberto por testes com o storage simulado e por um teste de integração que reproduz o estado deixado por uma chamada interrompida, mas nenhum teste dispara duas requisições ao mesmo tempo.
+  - O caminho do tamanho excedido não tem teste de integração do service (exigiria trocar o limite do módulo); está coberto pelo E2E com banco, storage e fila reais e limite de 1 MiB.
+  - Além do plano: `createTestQueueRootModule` em `src/test/queue.ts` (conexão raiz da fila para módulos de teste que não sobem o `AppModule`); o helper de E2E ganhou a fila de teste (esvaziada no `reset` e no `close`) e `uploadPart`.
+  - A API agora conecta na fila `video-processing` ao subir. As suítes que sobem o `AppModule` sem trocar a configuração (`auth`, `swagger`, `app`, `openapi-export`) usam o prefixo de desenvolvimento, mas não publicam jobs.
 
 ### SI-03.11 — Endpoint DELETE /videos/:publicId/upload
 - **Status:** pending

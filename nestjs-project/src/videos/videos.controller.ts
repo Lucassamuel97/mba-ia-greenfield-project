@@ -18,6 +18,7 @@ import {
 import type { JwtPayload } from '../auth/auth.types';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { ApiErrorEnvelope } from '../common/openapi/api-error-envelope.dto';
+import { CompleteUploadDto } from './dto/complete-upload.dto';
 import { CreateVideoDto } from './dto/create-video.dto';
 import { SignUploadPartsDto } from './dto/sign-upload-parts.dto';
 import { UploadPartUrlsResponseDto } from './dto/upload-part-urls-response.dto';
@@ -197,5 +198,54 @@ export class VideosController {
     @Param('publicId') publicId: string,
   ): Promise<UploadPartsResponseDto> {
     return this.videosService.listUploadedParts(user.sub, publicId);
+  }
+
+  @Post(':publicId/upload/complete')
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth('access-token')
+  @ApiOperation({
+    summary: 'Complete the upload',
+    description:
+      'Assembles the uploaded parts into the final file, records its real size, moves the video to `processing` and queues its processing. Safe to repeat: once the video has left the draft status, the call returns its current state.',
+  })
+  @ApiParam({
+    name: 'publicId',
+    description: 'Public id of the video (11 URL-safe characters)',
+    example: 'dQw4w9WgXcQ',
+  })
+  @ApiResponse({
+    status: 200,
+    description:
+      'Current state of the video; `processing` right after the upload is completed',
+    type: VideoResponseDto,
+  })
+  @ApiResponse({
+    status: 400,
+    description: 'Validation failed',
+    schema: { $ref: getSchemaPath(ApiErrorEnvelope) },
+  })
+  @ApiResponse({
+    status: 401,
+    description: 'Missing or invalid access token',
+    schema: { $ref: getSchemaPath(ApiErrorEnvelope) },
+  })
+  @ApiResponse({
+    status: 404,
+    description:
+      'No video has this public id, or it belongs to another channel',
+    schema: { $ref: getSchemaPath(ApiErrorEnvelope) },
+  })
+  @ApiResponse({
+    status: 422,
+    description:
+      'The storage server rejected the list of parts (`INVALID_UPLOAD_PARTS`), or the stored file exceeds the size limit (`VIDEO_TOO_LARGE`), in which case the upload is cancelled and the draft deleted',
+    schema: { $ref: getSchemaPath(ApiErrorEnvelope) },
+  })
+  async completeUpload(
+    @CurrentUser() user: JwtPayload,
+    @Param('publicId') publicId: string,
+    @Body() dto: CompleteUploadDto,
+  ): Promise<VideoResponseDto> {
+    return this.videosService.completeUpload(user.sub, publicId, dto.parts);
   }
 }

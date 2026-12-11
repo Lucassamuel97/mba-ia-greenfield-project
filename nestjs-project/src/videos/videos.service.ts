@@ -13,7 +13,12 @@ import {
 } from '../common/exceptions/domain.exception';
 import videosConfig from '../config/videos.config';
 import { originalObjectKey } from '../storage/storage.constants';
+import {
+  StorageInvalidPartsError,
+  StorageUploadNotFoundError,
+} from '../storage/storage.errors';
 import { StorageService } from '../storage/storage.service';
+import type { CompletedPartDto } from './dto/complete-upload.dto';
 import type { CreateVideoDto } from './dto/create-video.dto';
 import type { UploadPartUrlsResponseDto } from './dto/upload-part-urls-response.dto';
 import type { UploadPartsResponseDto } from './dto/upload-parts-response.dto';
@@ -23,6 +28,7 @@ import {
   type VideoUploadPlanDto,
 } from './dto/video-response.dto';
 import { Video, VideoStatus } from './entities/video.entity';
+import { VideoProcessingProducer } from './processing/video-processing.producer';
 import { generatePublicId } from './public-id.util';
 import {
   ALLOWED_VIDEO_CONTENT_TYPES,
@@ -45,6 +51,10 @@ type DraftValues = Pick<
   | 'declared_size_bytes'
   | 'upload_id'
 >;
+
+function isDraft(video: Video): video is DraftVideo {
+  return video.status === VideoStatus.DRAFT && video.upload_id !== null;
+}
 
 function isPublicIdCollision(error: unknown): boolean {
   if (!(error instanceof QueryFailedError)) return false;
@@ -76,6 +86,7 @@ export class VideosService {
     private readonly videoRepository: Repository<Video>,
     private readonly storageService: StorageService,
     private readonly channelsService: ChannelsService,
+    private readonly videoProcessingProducer: VideoProcessingProducer,
     @Inject(videosConfig.KEY)
     private readonly config: ConfigType<typeof videosConfig>,
   ) {}
@@ -207,6 +218,33 @@ export class VideosService {
   }
 
   /**
+   * Finishes the upload of a draft: assembles the parts into the final
+   * object, records its real size, moves the video to `processing` and
+   * publishes the processing job.
+   *
+   * It is safe to repeat. A video that already left the draft status is
+   * returned as it is, and while it is in `processing` the job is published
+   * again, which changes nothing when the job already exists.
+   */
+  async completeUpload(
+    userId: string,
+    publicId: string,
+    parts: CompletedPartDto[],
+  ): Promise<VideoResponseDto> {
+    const owned = await this.findOwnedByPublicId(userId, publicId);
+    const video = isDraft(owned)
+      ? await this.finishDraftUpload(owned, parts)
+      : owned;
+
+    if (video.status === VideoStatus.PROCESSING) {
+      // Published only after the status is saved: if this fails, the client
+      // repeats the request and lands here again.
+      await this.videoProcessingProducer.enqueue(video.id);
+    }
+    return VideoResponseDto.fromVideo(video, this.thumbnailUrl(video));
+  }
+
+  /**
    * Finds a video by its public id, as long as it belongs to the channel of
    * the given user. A video of another channel is reported exactly like one
    * that does not exist, so nobody learns that it exists.
@@ -230,10 +268,104 @@ export class VideosService {
     publicId: string,
   ): Promise<DraftVideo> {
     const video = await this.findOwnedByPublicId(userId, publicId);
-    if (video.status !== VideoStatus.DRAFT || video.upload_id === null) {
+    if (!isDraft(video)) {
       throw new UploadNotInProgressException();
     }
-    return video as DraftVideo;
+    return video;
+  }
+
+  /**
+   * Takes a draft out of the draft status and returns the video as the
+   * database holds it afterwards.
+   */
+  private async finishDraftUpload(
+    video: DraftVideo,
+    parts: CompletedPartDto[],
+  ): Promise<Video> {
+    const key = originalObjectKey(video.id);
+
+    const assembled = await this.assembleObject(video, key, parts);
+    if (!assembled) {
+      // The upload no longer exists in storage. Another request may have
+      // finished or cancelled it in the meantime, so look at the video again.
+      const current = await this.reloadVideo(video.id);
+      if (current.status !== VideoStatus.DRAFT) {
+        return current;
+      }
+      // Still a draft: either an earlier request assembled the object and
+      // stopped before saving the new status, or the upload was discarded.
+      if (!(await this.storageService.objectExists(key))) {
+        throw new InvalidUploadPartsException();
+      }
+    }
+
+    const sizeBytes = await this.storageService.getObjectSize(key);
+    // Conditional on the status, so two requests cannot both make the move.
+    await this.videoRepository.update(
+      { id: video.id, status: VideoStatus.DRAFT },
+      {
+        status: VideoStatus.PROCESSING,
+        size_bytes: sizeBytes,
+        upload_id: null,
+      },
+    );
+    return this.reloadVideo(video.id);
+  }
+
+  /**
+   * Checks the real size of what was uploaded and assembles the parts into
+   * the final object. Returns `false` when the storage server reports that
+   * the multipart upload does not exist anymore.
+   */
+  private async assembleObject(
+    video: DraftVideo,
+    key: string,
+    parts: CompletedPartDto[],
+  ): Promise<boolean> {
+    try {
+      const stored = await this.storageService.listParts(key, video.upload_id);
+      const storedBytes = stored.reduce(
+        (total, part) => total + part.sizeBytes,
+        0,
+      );
+      if (storedBytes > this.config.maxSizeBytes) {
+        await this.storageService.abortMultipartUpload(key, video.upload_id);
+        await this.videoRepository.delete({
+          id: video.id,
+          status: VideoStatus.DRAFT,
+        });
+        throw new VideoTooLargeException();
+      }
+
+      await this.storageService.completeMultipartUpload(
+        key,
+        video.upload_id,
+        parts.map((part) => ({
+          partNumber: part.part_number,
+          etag: part.etag,
+        })),
+      );
+      return true;
+    } catch (error) {
+      if (error instanceof StorageUploadNotFoundError) {
+        return false;
+      }
+      if (error instanceof StorageInvalidPartsError) {
+        throw new InvalidUploadPartsException();
+      }
+      throw error;
+    }
+  }
+
+  private async reloadVideo(videoId: string): Promise<Video> {
+    const video = await this.videoRepository.findOne({
+      where: { id: videoId },
+    });
+    if (!video) {
+      // Deleted in the meantime, for example by a cancelled upload.
+      throw new VideoNotFoundException();
+    }
+    return video;
   }
 
   /**

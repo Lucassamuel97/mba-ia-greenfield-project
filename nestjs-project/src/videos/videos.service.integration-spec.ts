@@ -1,10 +1,13 @@
+import { getQueueToken } from '@nestjs/bullmq';
 import { ConfigModule } from '@nestjs/config';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import type { Queue } from 'bullmq';
 import { DataSource, QueryFailedError, type Repository } from 'typeorm';
 import { RefreshToken } from '../auth/entities/refresh-token.entity';
 import { VerificationToken } from '../auth/entities/verification-token.entity';
 import { Channel } from '../channels/entities/channel.entity';
+import queueConfig from '../config/queue.config';
 import storageConfig from '../config/storage.config';
 import videosConfig from '../config/videos.config';
 import {
@@ -18,10 +21,20 @@ import {
   cleanAllTables,
   createTestDataSource,
 } from '../test/create-test-data-source';
+import {
+  createTestQueueConfig,
+  createTestQueueRootModule,
+  emptyTestQueue,
+} from '../test/queue';
 import { createTestStorageConfig, removeTestBuckets } from '../test/storage';
 import { User } from '../users/entities/user.entity';
 import type { CreateVideoDto } from './dto/create-video.dto';
 import { Video, VideoStatus } from './entities/video.entity';
+import {
+  PROCESS_VIDEO_JOB,
+  VIDEO_PROCESSING_QUEUE,
+  type ProcessVideoJobData,
+} from './processing/video-processing.constants';
 import * as publicIdUtil from './public-id.util';
 import { MAX_PUBLIC_ID_ATTEMPTS } from './videos.constants';
 import { VideosModule } from './videos.module';
@@ -36,6 +49,7 @@ describe('VideosService (integration)', () => {
   let videosService: VideosService;
   let storageService: StorageService;
   let videoRepository: Repository<Video>;
+  let queue: Queue<ProcessVideoJobData>;
   let counter = 0;
 
   beforeAll(async () => {
@@ -45,14 +59,17 @@ describe('VideosService (integration)', () => {
       imports: [
         ConfigModule.forRoot({
           isGlobal: true,
-          load: [storageConfig, videosConfig],
+          load: [storageConfig, videosConfig, queueConfig],
         }),
         TypeOrmModule.forRoot(createTestDataSource(ALL_ENTITIES).options),
+        createTestQueueRootModule(),
         VideosModule,
       ],
     })
       .overrideProvider(storageConfig.KEY)
       .useValue(storageTestConfig)
+      .overrideProvider(queueConfig.KEY)
+      .useValue(createTestQueueConfig())
       .compile();
     // init() runs the bootstrap that creates the test buckets.
     await module.init();
@@ -61,15 +78,23 @@ describe('VideosService (integration)', () => {
     videosService = module.get(VideosService);
     storageService = module.get(StorageService);
     videoRepository = dataSource.getRepository(Video);
+    queue = module.get<Queue<ProcessVideoJobData>>(
+      getQueueToken(VIDEO_PROCESSING_QUEUE),
+      { strict: false },
+    );
   });
 
   afterAll(async () => {
+    if (queue) {
+      await emptyTestQueue(queue);
+    }
     await module?.close();
     await removeTestBuckets(storageTestConfig);
   });
 
   beforeEach(async () => {
     await cleanAllTables(dataSource);
+    await emptyTestQueue(queue);
   });
 
   afterEach(() => {
@@ -377,6 +402,127 @@ describe('VideosService (integration)', () => {
       await expect(
         videosService.listUploadedParts(user.id, created.public_id),
       ).rejects.toBeInstanceOf(UploadNotInProgressException);
+    });
+  });
+
+  describe('completeUpload', () => {
+    /** A draft of one part of 1024 bytes, already sent to the storage. */
+    async function createDraftWithPartSent(): Promise<{
+      user: User;
+      publicId: string;
+      etag: string;
+    }> {
+      const { user } = await createUserWithChannel();
+      const created = await videosService.create(
+        user.id,
+        makeDto({ size_bytes: 1024 }),
+      );
+      const signed = await videosService.signUploadParts(
+        user.id,
+        created.public_id,
+        [1],
+      );
+      const sent = await fetch(signed.parts[0].url, {
+        method: 'PUT',
+        body: Buffer.alloc(1024, 7),
+      });
+      expect(sent.status).toBe(200);
+      return {
+        user,
+        publicId: created.public_id,
+        etag: sent.headers.get('etag')!,
+      };
+    }
+
+    it('should assemble the object, save its size and move the video to processing', async () => {
+      const { user, publicId, etag } = await createDraftWithPartSent();
+
+      const result = await videosService.completeUpload(user.id, publicId, [
+        { part_number: 1, etag },
+      ]);
+
+      expect(result.status).toBe(VideoStatus.PROCESSING);
+      expect(result.size_bytes).toBe(1024);
+      const row = await videoRepository.findOneByOrFail({
+        public_id: publicId,
+      });
+      expect(row.status).toBe(VideoStatus.PROCESSING);
+      expect(row.size_bytes).toBe(1024);
+      expect(row.upload_id).toBeNull();
+      expect(
+        await storageService.getObjectSize(originalObjectKey(row.id)),
+      ).toBe(1024);
+    });
+
+    it('should publish the processing job under the id of the video', async () => {
+      const { user, publicId, etag } = await createDraftWithPartSent();
+
+      await videosService.completeUpload(user.id, publicId, [
+        { part_number: 1, etag },
+      ]);
+
+      const row = await videoRepository.findOneByOrFail({
+        public_id: publicId,
+      });
+      const job = await queue.getJob(row.id);
+      expect(job).toBeDefined();
+      expect(job!.name).toBe(PROCESS_VIDEO_JOB);
+      expect(job!.data).toEqual({ videoId: row.id });
+      expect(await queue.getJobs()).toHaveLength(1);
+    });
+
+    it('should return the current state and keep a single job when the call is repeated', async () => {
+      const { user, publicId, etag } = await createDraftWithPartSent();
+      const parts = [{ part_number: 1, etag }];
+
+      const first = await videosService.completeUpload(
+        user.id,
+        publicId,
+        parts,
+      );
+      const second = await videosService.completeUpload(
+        user.id,
+        publicId,
+        parts,
+      );
+
+      expect(second).toEqual(first);
+      expect(await queue.getJobs()).toHaveLength(1);
+    });
+
+    it('should publish the job again when a video in processing lost it', async () => {
+      const { user, publicId, etag } = await createDraftWithPartSent();
+      const parts = [{ part_number: 1, etag }];
+      await videosService.completeUpload(user.id, publicId, parts);
+      await emptyTestQueue(queue);
+
+      await videosService.completeUpload(user.id, publicId, parts);
+
+      const row = await videoRepository.findOneByOrFail({
+        public_id: publicId,
+      });
+      expect(await queue.getJob(row.id)).toBeDefined();
+    });
+
+    it('should recover a draft whose object was assembled but whose status was never saved', async () => {
+      const { user, publicId, etag } = await createDraftWithPartSent();
+      const draft = await videoRepository.findOneByOrFail({
+        public_id: publicId,
+      });
+      // What an API that stopped right after the storage call leaves behind.
+      await storageService.completeMultipartUpload(
+        originalObjectKey(draft.id),
+        draft.upload_id!,
+        [{ partNumber: 1, etag }],
+      );
+
+      const result = await videosService.completeUpload(user.id, publicId, [
+        { part_number: 1, etag },
+      ]);
+
+      expect(result.status).toBe(VideoStatus.PROCESSING);
+      expect(result.size_bytes).toBe(1024);
+      expect(await queue.getJob(draft.id)).toBeDefined();
     });
   });
 });

@@ -1,7 +1,9 @@
+import { getQueueToken } from '@nestjs/bullmq';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import type { ConfigType } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import { ThrottlerStorage, ThrottlerStorageService } from '@nestjs/throttler';
+import type { Queue } from 'bullmq';
 import request from 'supertest';
 import { App } from 'supertest/types';
 import { DataSource } from 'typeorm';
@@ -15,20 +17,26 @@ import videosConfig from '../../src/config/videos.config';
 import type { MailService } from '../../src/mail/mail.service';
 import type { StorageConfig } from '../../src/storage/s3-client.factory';
 import { cleanAllTables } from '../../src/test/create-test-data-source';
-import { createTestQueueConfig } from '../../src/test/queue';
+import { createTestQueueConfig, emptyTestQueue } from '../../src/test/queue';
 import {
   createTestStorageConfig,
   removeTestBuckets,
 } from '../../src/test/storage';
+import {
+  VIDEO_PROCESSING_QUEUE,
+  type ProcessVideoJobData,
+} from '../../src/videos/processing/video-processing.constants';
 
 export interface VideoTestApp {
   app: INestApplication<App>;
   dataSource: DataSource;
   /** Storage configuration in use: the test buckets. */
   storage: StorageConfig;
-  /** Empties the tables and the rate limiter. Call it in `beforeEach`. */
+  /** The processing queue, under the test prefix. No worker consumes it. */
+  queue: Queue<ProcessVideoJobData>;
+  /** Empties the tables, the queue and the rate limiter. Call it in `beforeEach`. */
   reset(): Promise<void>;
-  /** Closes the application and removes the test buckets. */
+  /** Empties the queue, closes the application and removes the test buckets. */
   close(): Promise<void>;
 }
 
@@ -76,16 +84,23 @@ export async function createVideoTestApp(
   const dataSource = moduleFixture.get(DataSource);
   const throttlerStorage =
     moduleFixture.get<ThrottlerStorageService>(ThrottlerStorage);
+  const queue = moduleFixture.get<Queue<ProcessVideoJobData>>(
+    getQueueToken(VIDEO_PROCESSING_QUEUE),
+    { strict: false },
+  );
 
   return {
     app,
     dataSource,
     storage,
+    queue,
     async reset() {
       await cleanAllTables(dataSource);
+      await emptyTestQueue(queue);
       throttlerStorage.storage.clear();
     },
     async close() {
+      await emptyTestQueue(queue);
       await app.close();
       await removeTestBuckets(storage);
     },
@@ -178,4 +193,34 @@ export async function createDraftVideo(
     .send(body)
     .expect(201);
   return res.body as CreateVideoResponseBody;
+}
+
+/**
+ * Sends one part of a draft the way a browser does: asks the API for the
+ * signed URL and sends the bytes to it with a plain `PUT`. Returns the
+ * `ETag` header of the storage response.
+ */
+export async function uploadPart(
+  app: INestApplication<App>,
+  accessToken: string,
+  publicId: string,
+  partNumber: number,
+  bytes: Buffer<ArrayBuffer>,
+): Promise<string> {
+  const signed = await request(app.getHttpServer())
+    .post(`/videos/${publicId}/upload/part-urls`)
+    .set('Authorization', `Bearer ${accessToken}`)
+    .send({ part_numbers: [partNumber] })
+    .expect(200);
+  const { parts } = signed.body as { parts: { url: string }[] };
+
+  const sent = await fetch(parts[0].url, { method: 'PUT', body: bytes });
+  if (sent.status !== 200) {
+    throw new Error(`The storage server refused the part: ${sent.status}`);
+  }
+  const etag = sent.headers.get('etag');
+  if (!etag) {
+    throw new Error('The storage server did not return an ETag');
+  }
+  return etag;
 }
