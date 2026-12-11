@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 11/16 completed
+**SIs:** 12/16 completed
 
 ### SI-03.1 — Infra: storage, Redis e FFmpeg no ambiente Docker
 - **Status:** completed
@@ -135,9 +135,13 @@
   - Falha do storage diferente de "upload inexistente" interrompe o cancelamento e mantém o rascunho, para o cliente poder repetir.
 
 ### SI-03.12 — MediaModule: wrapper tipado de ffprobe e ffmpeg
-- **Status:** pending
-- **Tests:** no tests
-- **Observations:** none
+- **Status:** completed
+- **Tests:** 33 passing (`src/media/thumbnail-position.util.spec.ts` — 8; `src/media/media.module.spec.ts` — 1; `src/media/process-runner.integration-spec.ts` — 8; `src/media/ffprobe.service.integration-spec.ts` — 10; `src/media/ffmpeg.service.integration-spec.ts` — 6)
+- **Observations:**
+  - **Sinal que separa mídia inválida de falha transitória (pedido pela ação 3):** `ffprobe` e `ffmpeg` saem com código 1 para qualquer falha; o que distingue os casos é a mensagem no `stderr`. `InvalidMediaError` é lançado quando ela contém `Invalid data found when processing input` (texto de `AVERROR_INVALIDDATA`, conferido na tabela de erros da documentação do FFmpeg) ou `matches no streams` (entrada sem faixa de vídeo no `ffmpeg`), e também quando o `ffprobe` responde sem nenhuma faixa de vídeo. Arquivo ausente, `404`, `403` e conexão recusada continuam `ProcessFailedError`. Conferido por experimento com o FFmpeg 5.1.9 da imagem; a classificação depende do texto da mensagem, então uma troca de versão do FFmpeg precisa passar pelos testes de integração.
+  - **Escolhas além do plano:** `src/media/media.constants.ts` (nomes dos binários, timeout de 60 s para o `ffprobe` e de 120 s para o `ffmpeg`, qualidade do JPEG); capa embutida em arquivo de áudio (`attached_pic`) não conta como faixa de vídeo; `bitrate` é arredondado para inteiro, porque a coluna é `integer`; o helper `src/test/media.ts` também gera um arquivo de texto com extensão `.mp4`.
+  - Testes além da tabela: leitura por HTTP de um servidor local, `404`, servidor inalcançável, arquivo ausente e argumentos passados sem interpretação de shell.
+  - **Não verificado:** vídeos WebM (tipo aceito no upload) — o helper só gera MP4 e nenhum teste analisa um WebM; arquivo truncado — no experimento o `ffprobe` saiu com código 0 e devolveu metadados parciais, então ele não é classificado como mídia inválida nesta etapa; os timeouts de 60 s e 120 s com os binários reais (o encerramento por timeout foi testado com um processo Node); a leitura por URL assinada do MinIO, que fica para o SI-03.13.
 
 ### SI-03.13 — Processamento do vídeo: metadados, thumbnail e status final
 - **Status:** pending
