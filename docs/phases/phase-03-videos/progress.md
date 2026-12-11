@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 12/16 completed
+**SIs:** 13/16 completed
 
 ### SI-03.1 — Infra: storage, Redis e FFmpeg no ambiente Docker
 - **Status:** completed
@@ -144,9 +144,16 @@
   - **Não verificado:** vídeos WebM (tipo aceito no upload) — o helper só gera MP4 e nenhum teste analisa um WebM; arquivo truncado — no experimento o `ffprobe` saiu com código 0 e devolveu metadados parciais, então ele não é classificado como mídia inválida nesta etapa; os timeouts de 60 s e 120 s com os binários reais (o encerramento por timeout foi testado com um processo Node); a leitura por URL assinada do MinIO, que fica para o SI-03.13.
 
 ### SI-03.13 — Processamento do vídeo: metadados, thumbnail e status final
-- **Status:** pending
-- **Tests:** no tests
-- **Observations:** none
+- **Status:** completed
+- **Tests:** 41 passing (`src/videos/processing/video.processor.spec.ts` — 15; `src/videos/processing/video-processing-worker.module.spec.ts` — 1; `src/videos/processing/video-processing.service.integration-spec.ts` — 15; `src/videos/processing/video.processor.integration-spec.ts` — 6; `src/videos/processing/video-processing.producer.integration-spec.ts` — 4, já existente, rodado por dividir a fila)
+- **Observations:**
+  - **Evento `failed` do BullMQ (pedido pela ação 3):** conferido na documentação e no código da versão instalada (6.7.13): o worker emite `failed` a cada tentativa que falha, com `attemptsMade` já contando essa tentativa. A falha é definitiva quando o erro é `UnrecoverableError` (é também assim que a fila encerra um job que travou além do limite) ou quando `attemptsMade >= attempts`. O teste de integração com Redis real confirma 1 execução na falha permanente e 3 nas tentativas esgotadas.
+  - **Escolhas além do plano:** `InvalidMediaJobError`, subclasse de `UnrecoverableError`, é o que o processor lança para mídia inválida — assim o evento `failed` distingue `INVALID_MEDIA` de um job encerrado por travamento, que vira `PROCESSING_FAILED`; as constantes `VIDEO_FAILURE_REASONS` ficaram em `video-processing.constants.ts`; `src/test/video-processing.ts` reúne o que os dois testes de integração compartilham (vídeo em `processing`, original no storage e espera por condição).
+  - A leitura do original por URL assinada do MinIO, com `ffprobe` e `ffmpeg` lendo por HTTP, funcionou nos testes de integração — era a prova que a TD-13 pedia. A validade de 900 s da URL interna (observação do SI-03.10) cobre os timeouts de 60 s e 120 s das ferramentas, e cada tentativa assina uma URL nova.
+  - **Simulação de storage indisponível:** nos testes do processor a URL assinada é trocada por um endereço onde nada escuta, e o `ffprobe` falha de verdade com conexão recusada. O MinIO não foi parado.
+  - **Não verificado:** a espera real entre tentativas (5 s e 10 s) — os testes de integração usam as opções do job com espera de 100 ms; a recuperação de job travado e o encerramento por excesso de travamentos (só a decisão está coberta, em teste unitário); vídeos de vários GiB lidos por HTTP; vídeos WebM.
+  - **Risco não tratado:** o status `error` é gravado no evento `failed`, depois de a fila já ter marcado o job como falho. Se o processo do worker cair ou o banco estiver fora nesse intervalo, o vídeo fica em `processing` sem job que o retome; a falha da gravação só vai para o log. O plano coloca a gravação nesse evento e a fase não tem rotina de reconciliação.
+  - `video-processing-worker.module.spec.ts` abre conexão real com banco e Redis apesar do sufixo de teste unitário. Segue o caminho que o plano define e o padrão de `videos.module.spec.ts`; a regra de sufixos do `nestjs-project/CLAUDE.md` pediria `integration-spec`. Fora de escopo aqui.
 
 ### SI-03.14 — Entrypoint do worker e serviço no Compose
 - **Status:** pending
