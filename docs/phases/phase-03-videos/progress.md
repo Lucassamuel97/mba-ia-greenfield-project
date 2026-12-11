@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 5/16 completed
+**SIs:** 6/16 completed
 
 ### SI-03.1 — Infra: storage, Redis e FFmpeg no ambiente Docker
 - **Status:** completed
@@ -61,9 +61,14 @@
   - As suítes que usam `synchronize` e a CLI de migrations imprimem um aviso de depreciação do driver `pg` (`client.query()` com consulta em andamento). Não verifiquei se o aviso já aparecia antes deste SI.
 
 ### SI-03.6 — Fila de processamento: conexão BullMQ e produtor
-- **Status:** pending
-- **Tests:** no tests
-- **Observations:** none
+- **Status:** completed
+- **Tests:** 4 passing (`src/videos/processing/video-processing.producer.integration-spec.ts`)
+- **Observations:**
+  - O `VideoProcessingQueueModule` ainda não é importado por nenhum módulo da API; ele entra pelo `VideosModule` no SI-03.10, quando o `VideosService` passa a publicar o job. Neste SI o `AppModule` só ganhou a conexão raiz (`BullModule.forRootAsync`).
+  - O critério "a fila não tem nenhum worker conectado" foi verificado no teste de integração (`queue.getWorkers()` vazio no grafo do módulo produtor, sob o prefixo de testes); o critério "`GET /` retorna `200`" foi verificado com `test/app.e2e-spec.ts` (1 teste passando), sem subir o servidor de desenvolvimento.
+  - O helper `src/test/queue.ts` usa o prefixo `streamtube-test` e esvazia a fila com `obliterate({ force: true })`; o teste também esvazia a fila antes da suíte e depois de cada teste.
+  - A fábrica da conexão raiz está repetida no `AppModule` e no teste de integração. O módulo do worker (SI-03.14) vai precisar da mesma fábrica; avaliar ali se vale extraí-la.
+  - Os dois runs do Jest imprimiram o aviso do Node ``Warning: `--localstorage-file` was provided without a valid path``. Não investiguei a origem nem se já aparecia antes deste SI.
 
 ### SI-03.7 — Endpoint POST /videos
 - **Status:** pending
