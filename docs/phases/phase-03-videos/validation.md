@@ -1,11 +1,11 @@
 ---
 kind: phase
 name: phase-03-videos
-status: clean
-issue_count: 0
+status: dirty
+issue_count: 1
 sources_mtime:
-  docs/phases/phase-03-videos/context.md: "2026-12-09T22:11:47-03:00"
-  docs/decisions/technical-decisions-phase-03-videos.md: "2026-12-09T22:10:10-03:00"
+  docs/phases/phase-03-videos/context.md: "2026-12-12T15:20:28-03:00"
+  docs/decisions/technical-decisions-phase-03-videos.md: "2026-12-09T23:36:48-03:00"
 issues:
   - id: IC-1
     status: resolved
@@ -99,6 +99,9 @@ issues:
     status: resolved
     summary: "TD-18 pending — Test Strategy for Storage, Queue and FFmpeg"
     resolved_by: phase-03-videos/TD-18
+  - id: AMB-5
+    status: open
+    summary: "Draft whose multipart upload storage already discarded: upload operations"
 ---
 
 # phase-03-videos — Validation
@@ -111,7 +114,7 @@ _None._
 
 ### Ambiguities
 
-_None._
+- **AMB-5** — Capabilities "Upload de vídeos com suporte a arquivos de até 10GB sem impacto na performance" and "Pré-cadastro automático do vídeo como rascunho ao iniciar o upload": phase-03-videos/TD-05 (revisions of 2026-12-01 and 2026-12-09) states that uploads abandoned without an abort lose their parts — locally through MinIO's stale-upload cleanup after 7 days, on AWS S3 through the `AbortIncompleteMultipartUpload` rule — while "draft rows still stay". Nothing states what the upload operations answer for such a row, a `draft` whose multipart upload no longer exists in storage: issuing part URLs, listing the uploaded parts and completing the upload. It is also unstated whether that draft can be resumed with a new multipart upload or can only be aborted. Explicit choice: clarify on TD-05 the outcome of each upload operation for a draft whose upload the storage discarded (refuse it as an upload that is not in progress, or start a new multipart upload transparently).
 
 ### Missing Decisions
 
