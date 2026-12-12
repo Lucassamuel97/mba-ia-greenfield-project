@@ -3,7 +3,7 @@ kind: phase
 name: phase-03-videos
 sources_mtime:
   docs/project-plan.md: "2026-11-27T14:15:28-03:00"
-  docs/decisions/technical-decisions-phase-03-videos.md: "2026-12-09T23:36:48-03:00"
+  docs/decisions/technical-decisions-phase-03-videos.md: "2026-12-12T15:32:25-03:00"
   docs/decisions/technical-decisions-openapi-docs-nestjs.md: "2026-11-27T21:20:15-03:00"
   docs/decisions/technical-decisions-next-frontend-config-base.md: "2026-11-27T21:20:15-03:00"
   docs/phases/phase-01-configuracao-base/context.md: "2026-11-27T21:20:15-03:00"
@@ -54,7 +54,7 @@ sources_mtime:
 | phase-03-videos/TD-03 | phase | Backend | Bucket and Object-Key Layout | decided | B (two buckets by access profile) | — |
 | phase-03-videos/TD-04 | phase | Backend | Storage Endpoint Topology for Presigned URLs under Docker | decided | A (dual endpoint configuration) | — |
 | phase-03-videos/TD-05 | phase | Cross-layer | Upload Protocol for Files up to 10GB | decided | A (S3 multipart with presigned part URLs) | — |
-|     └─ Last revision: 2026-12-09 — Abandoned-upload cleanup mechanism changed for the local server: MinIO does not… | | | | | | |
+|     └─ Last revision: 2026-12-12 — Discarded-upload behavior fixed: for a draft whose multipart upload the storage… | | | | | | |
 | phase-03-videos/TD-06 | phase | Backend | Upload Limits and Validation Policy | decided | A (declare, then verify on completion) | — |
 |     └─ Last revision: 2026-12-09 — Upload limit values confirmed: maximum size 10 GiB (10 × 1024³ = 10,737,418,240… | | | | | | |
 | phase-03-videos/TD-07 | phase | Backend | Queue Technology | decided | A (BullMQ on Redis) | bullmq, @nestjs/bullmq |
@@ -121,6 +121,7 @@ _Source files:_
 - 2026-12-01 — Draft contents at creation fixed: `POST /videos` stores the original filename and a title seeded from it (extension removed); description, category, visibility and custom thumbnail stay with Fase 04, which also adds title editing. Rationale: resolves AMB-1 of the Phase 03 validation (the fields of the pre-registered draft were unspecified).
 - 2026-12-01 — Abandoned-upload lifecycle fixed: the abort endpoint cancels the multipart upload and deletes the draft row; uploads abandoned without an abort lose their parts through the `AbortIncompleteMultipartUpload` lifecycle rule and their draft rows stay, with no scheduled cleanup in Phase 03. Rationale: resolves AMB-2 of the Phase 03 validation (the fate of the draft row was unspecified).
 - 2026-12-09 — Abandoned-upload cleanup mechanism changed for the local server: MinIO does not support the `AbortIncompleteMultipartUpload` lifecycle action through `PutBucketLifecycle` (documented in its S3 API compatibility page and confirmed against the Compose server, which answers `400 InvalidArgument`), so the application no longer sends a lifecycle rule at bootstrap. Locally, parts of abandoned uploads are discarded by MinIO's own stale-upload cleanup, set to 7 days through `MINIO_API_STALE_UPLOADS_EXPIRY` in `compose.yaml`. On AWS S3 the `AbortIncompleteMultipartUpload` rule is bucket configuration provisioned outside the application and documented in the README. Draft rows still stay, as before. Rationale: found while implementing SI-03.3; the decided mechanism cannot run on the server decided in TD-01.
+- 2026-12-12 — Discarded-upload behavior fixed: for a draft whose multipart upload the storage already discarded, listing the uploaded parts answers `409 UPLOAD_NOT_IN_PROGRESS`, completing the upload answers `422 INVALID_UPLOAD_PARTS`, issuing part URLs signs them without consulting storage (the `PUT` then fails at the storage server), and the abort endpoint deletes the draft row; the draft is not resumed with a new multipart upload. Rationale: resolves AMB-5 of the Phase 03 validation (the outcome of the upload operations for such a draft was unspecified); it records the behavior already implemented, with no code change.
 
 ### phase-03-videos/TD-06
 

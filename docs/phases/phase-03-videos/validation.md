@@ -2,7 +2,7 @@
 kind: phase
 name: phase-03-videos
 status: dirty
-issue_count: 1
+issue_count: 0
 sources_mtime:
   docs/phases/phase-03-videos/context.md: "2026-12-12T15:20:28-03:00"
   docs/decisions/technical-decisions-phase-03-videos.md: "2026-12-09T23:36:48-03:00"
@@ -100,8 +100,9 @@ issues:
     summary: "TD-18 pending — Test Strategy for Storage, Queue and FFmpeg"
     resolved_by: phase-03-videos/TD-18
   - id: AMB-5
-    status: open
+    status: resolved
     summary: "Draft whose multipart upload storage already discarded: upload operations"
+    resolved_by: phase-03-videos/TD-05
 ---
 
 # phase-03-videos — Validation
@@ -114,7 +115,7 @@ _None._
 
 ### Ambiguities
 
-- **AMB-5** — Capabilities "Upload de vídeos com suporte a arquivos de até 10GB sem impacto na performance" and "Pré-cadastro automático do vídeo como rascunho ao iniciar o upload": phase-03-videos/TD-05 (revisions of 2026-12-01 and 2026-12-09) states that uploads abandoned without an abort lose their parts — locally through MinIO's stale-upload cleanup after 7 days, on AWS S3 through the `AbortIncompleteMultipartUpload` rule — while "draft rows still stay". Nothing states what the upload operations answer for such a row, a `draft` whose multipart upload no longer exists in storage: issuing part URLs, listing the uploaded parts and completing the upload. It is also unstated whether that draft can be resumed with a new multipart upload or can only be aborted. Explicit choice: clarify on TD-05 the outcome of each upload operation for a draft whose upload the storage discarded (refuse it as an upload that is not in progress, or start a new multipart upload transparently).
+_None._
 
 ### Missing Decisions
 
@@ -161,3 +162,4 @@ _None._
 - **OQ-18** _(resolved_by phase-03-videos/TD-18)_ — TD-18 pending — Test Strategy for Storage, Queue and FFmpeg. Decided: A (real Compose services).
 - **IC-1** _(resolved_by phase-03-videos/TD-18)_ — TD-18 real Compose services vs testing guide's local-adapter storage strategy. Resolution: revising the storage section of the testing guide is a separate task outside Phase 03 and must land before `/implement` of this phase. Recorded as a Revisions entry on TD-18.
 - **AMB-4** _(resolved_by phase-03-videos/TD-06)_ — Upload limits: max size, part size and content-type allowlist unconfirmed. Clarification: maximum size 10 GiB (10,737,418,240 bytes), fixed part size 64 MiB (160 parts at the maximum), allowlist `video/mp4` and `video/webm`. Recorded as a Revisions entry on TD-06.
+- **AMB-5** _(resolved_by phase-03-videos/TD-05)_ — Draft whose multipart upload storage already discarded: upload operations. Clarification: the current behavior stays — listing the uploaded parts answers `409 UPLOAD_NOT_IN_PROGRESS`, completing answers `422 INVALID_UPLOAD_PARTS`, issuing part URLs signs them without consulting storage, and the abort endpoint deletes the draft row; the draft is not resumed with a new multipart upload. Recorded as a Revisions entry on TD-05.
