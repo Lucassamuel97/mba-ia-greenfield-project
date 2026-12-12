@@ -12,7 +12,7 @@ This is a monorepo with two main areas:
 
 - `nestjs-project/` — Backend API (NestJS 11, TypeScript, Express). Contains modules for users, channels, videos, comments, etc.
 - `docs/` — Project documentation, architecture diagrams, and planning.
-- `next-frontend/` (Next.js) — not yet initialized
+- `next-frontend/` — Frontend (Next.js). Covers the base setup and the auth screens (Phases 01–02); it has no video UI yet.
 
 ## Architecture (C4 Container Diagram)
 
@@ -26,6 +26,19 @@ See `docs/diagrams/software-arch.mermaid` for the full diagram. Key containers:
 - **Message Queue** (Redis with BullMQ) → video processing job queue
 - **Email Service** (SMTP) → account confirmation and password recovery
 
+## Videos (Phase 03)
+
+Upload, processing and delivery of videos are implemented in the backend. Commands, module layout and conventions are in `nestjs-project/CLAUDE.md` → "Videos: upload, processing and delivery".
+
+- **Upload** — the API creates the video as a draft and signs one URL per part (S3 multipart upload). The client sends the bytes straight to object storage; a video file never passes through the API. Limits: 10 GiB per video, parts of 64 MiB, `video/mp4` and `video/webm`.
+- **Processing** — completing the upload publishes a job to the `video-processing` queue (BullMQ on Redis). The `video-worker` container is a second entrypoint of `nestjs-project/` (`src/worker.ts`): it reads the file from storage, extracts the metadata with `ffprobe`, generates the thumbnail with `ffmpeg` and saves the result.
+- **Status** — `draft → processing → ready | error`, stored in `videos.status`.
+- **Delivery** — playback and download use short-lived signed URLs served by object storage, which answers `Range` requests. Thumbnails are public.
+- **Unique URL** — every video has a random 11-character `public_id`. Routes and URLs use it, never the internal id.
+- **Access** — every `/videos` route requires authentication, and only the owner of the channel can see or change a video; anyone else gets `404`.
+
+Decisions: `docs/decisions/technical-decisions-phase-03-videos.md`. Plan and progress: `docs/phases/phase-03-videos/`.
+
 ## Docker Networking
 
 This project runs entirely in Docker containers. When configuring connections between services (database, cache, queue, etc.), **always use the Docker Compose service name** as the host — never `localhost` or `127.0.0.1`.
@@ -36,6 +49,8 @@ Inside a container, `localhost` refers to the container itself, not the host mac
 - **Wrong:** `DB_HOST=localhost`
 
 This applies to all environment variables, configuration files, and code that references service hosts.
+
+The one deliberate exception is `S3_PUBLIC_ENDPOINT`: it is the address the **browser** uses to reach object storage, so locally it is `http://localhost:<port>`. It is only used to sign the URLs handed to the client. Every call the API and the worker make themselves goes through `S3_ENDPOINT`, which is the Compose service name (`http://minio:9000`).
 
 ## Working Principles
 
