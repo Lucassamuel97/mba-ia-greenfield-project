@@ -3,13 +3,13 @@ kind: phase
 name: phase-03-videos
 sources_mtime:
   docs/project-plan.md: "2026-11-27T14:15:28-03:00"
-  docs/decisions/technical-decisions-phase-03-videos.md: "2026-12-09T22:10:10-03:00"
+  docs/decisions/technical-decisions-phase-03-videos.md: "2026-12-09T23:36:48-03:00"
   docs/decisions/technical-decisions-openapi-docs-nestjs.md: "2026-11-27T21:20:15-03:00"
   docs/decisions/technical-decisions-next-frontend-config-base.md: "2026-11-27T21:20:15-03:00"
   docs/phases/phase-01-configuracao-base/context.md: "2026-11-27T21:20:15-03:00"
   docs/phases/phase-02-auth/context.md: "2026-11-27T21:20:15-03:00"
   docs/phases/phase-02-auth-frontend/context.md: "2026-11-27T21:20:15-03:00"
-  .claude/skills/testing-guide-nestjs-project/SKILL.md: "2026-11-27T14:15:28-03:00"
+  .claude/skills/testing-guide-nestjs-project/SKILL.md: "2026-12-09T23:07:02-03:00"
 ---
 
 # phase-03-videos — Context
@@ -47,30 +47,30 @@ sources_mtime:
 
 ## Decisions Index
 
-| Ref | Source | Scope | Topic | Status | Decision | Libraries | Renders in |
-|-----|--------|-------|-------|--------|----------|-----------|------------|
-| phase-03-videos/TD-01 | phase | Backend | Local S3-Compatible Storage Server | decided | A (MinIO through the Chainguard image) | — | — |
-| phase-03-videos/TD-02 | phase | Backend | S3 Client Library | decided | A (AWS SDK v3) | @aws-sdk/client-s3, @aws-sdk/s3-request-presigner | — |
-| phase-03-videos/TD-03 | phase | Backend | Bucket and Object-Key Layout | decided | B (two buckets by access profile) | — | — |
-| phase-03-videos/TD-04 | phase | Backend | Storage Endpoint Topology for Presigned URLs under Docker | decided | A (dual endpoint configuration) | — | — |
-| phase-03-videos/TD-05 | phase | Cross-layer | Upload Protocol for Files up to 10GB | decided | A (S3 multipart with presigned part URLs) | — | — |
-|     └─ Last revision: 2026-12-01 — Abandoned-upload lifecycle fixed: the abort endpoint cancels the multipart… | | | | | | | |
-| phase-03-videos/TD-06 | phase | Backend | Upload Limits and Validation Policy | decided | A (declare, then verify on completion) | — | — |
-|     └─ Last revision: 2026-12-09 — Upload limit values confirmed: maximum size 10 GiB (10 × 1024³ = 10,737,418,240… | | | | | | | |
-| phase-03-videos/TD-07 | phase | Backend | Queue Technology | decided | A (BullMQ on Redis) | bullmq, @nestjs/bullmq | — |
-| phase-03-videos/TD-08 | phase | Backend | Worker Runtime Topology | decided | A (second entrypoint in the same project) | — | — |
-| phase-03-videos/TD-09 | phase | Backend | Processing Trigger and Enqueue Consistency | decided | A (enqueue from completion, idempotently) | — | — |
-| phase-03-videos/TD-10 | phase | Backend | Video Status Model | decided | A (one linear `status` enum) | — | — |
-| phase-03-videos/TD-11 | phase | Backend | Processing Failure and Retry Policy | decided | A (bounded retries with error classification) | — | — |
-| phase-03-videos/TD-12 | phase | Backend | FFmpeg and ffprobe Integration | decided | A (system binaries with `spawn`) | — | — |
-|     └─ Last revision: 2026-12-01 — Metadata set fixed: the worker persists duration, width, height, video codec,… | | | | | | | |
-| phase-03-videos/TD-13 | phase | Backend | Worker Access to the Source Object | decided | A (remote read through a presigned URL) | — | — |
-| phase-03-videos/TD-14 | phase | Backend | Thumbnail Frame Selection | decided | B (relative position) | — | — |
-| phase-03-videos/TD-15 | phase | Backend | Unique Video URL Identifier | decided | A (random short identifier, unique column) | — | — |
-| phase-03-videos/TD-16 | phase | Cross-layer | Media Delivery for Streaming and Download | decided | A (presigned GET URLs served by storage) | — | — |
-| phase-03-videos/TD-17 | phase | Backend | Access Policy for Playback and Download before Publishing Exists | decided | A (owner only) | — | — |
-| phase-03-videos/TD-18 | phase | Backend | Test Strategy for Storage, Queue and FFmpeg | decided | A (real Compose services) | — | — |
-|     └─ Last revision: 2026-12-09 — Testing-guide update placed: revising the storage section of… | | | | | | | |
+| Ref | Source | Scope | Topic | Status | Decision | Libraries |
+|-----|--------|-------|-------|--------|----------|-----------|
+| phase-03-videos/TD-01 | phase | Backend | Local S3-Compatible Storage Server | decided | A (MinIO through the Chainguard image) | — |
+| phase-03-videos/TD-02 | phase | Backend | S3 Client Library | decided | A (AWS SDK v3) | @aws-sdk/client-s3, @aws-sdk/s3-request-presigner |
+| phase-03-videos/TD-03 | phase | Backend | Bucket and Object-Key Layout | decided | B (two buckets by access profile) | — |
+| phase-03-videos/TD-04 | phase | Backend | Storage Endpoint Topology for Presigned URLs under Docker | decided | A (dual endpoint configuration) | — |
+| phase-03-videos/TD-05 | phase | Cross-layer | Upload Protocol for Files up to 10GB | decided | A (S3 multipart with presigned part URLs) | — |
+|     └─ Last revision: 2026-12-09 — Abandoned-upload cleanup mechanism changed for the local server: MinIO does not… | | | | | | |
+| phase-03-videos/TD-06 | phase | Backend | Upload Limits and Validation Policy | decided | A (declare, then verify on completion) | — |
+|     └─ Last revision: 2026-12-09 — Upload limit values confirmed: maximum size 10 GiB (10 × 1024³ = 10,737,418,240… | | | | | | |
+| phase-03-videos/TD-07 | phase | Backend | Queue Technology | decided | A (BullMQ on Redis) | bullmq, @nestjs/bullmq |
+| phase-03-videos/TD-08 | phase | Backend | Worker Runtime Topology | decided | A (second entrypoint in the same project) | — |
+| phase-03-videos/TD-09 | phase | Backend | Processing Trigger and Enqueue Consistency | decided | A (enqueue from completion, idempotently) | — |
+| phase-03-videos/TD-10 | phase | Backend | Video Status Model | decided | A (one linear `status` enum) | — |
+| phase-03-videos/TD-11 | phase | Backend | Processing Failure and Retry Policy | decided | A (bounded retries with error classification) | — |
+| phase-03-videos/TD-12 | phase | Backend | FFmpeg and ffprobe Integration | decided | A (system binaries with `spawn`) | — |
+|     └─ Last revision: 2026-12-01 — Metadata set fixed: the worker persists duration, width, height, video codec,… | | | | | | |
+| phase-03-videos/TD-13 | phase | Backend | Worker Access to the Source Object | decided | A (remote read through a presigned URL) | — |
+| phase-03-videos/TD-14 | phase | Backend | Thumbnail Frame Selection | decided | B (relative position) | — |
+| phase-03-videos/TD-15 | phase | Backend | Unique Video URL Identifier | decided | A (random short identifier, unique column) | — |
+| phase-03-videos/TD-16 | phase | Cross-layer | Media Delivery for Streaming and Download | decided | A (presigned GET URLs served by storage) | — |
+| phase-03-videos/TD-17 | phase | Backend | Access Policy for Playback and Download before Publishing… | decided | A (owner only) | — |
+| phase-03-videos/TD-18 | phase | Backend | Test Strategy for Storage, Queue and FFmpeg | decided | A (real Compose services) | — |
+|     └─ Last revision: 2026-12-09 — Testing-guide update placed: revising the storage section of… | | | | | | |
 
 _Source files:_
 
@@ -120,6 +120,7 @@ _Source files:_
 **Revisions:**
 - 2026-12-01 — Draft contents at creation fixed: `POST /videos` stores the original filename and a title seeded from it (extension removed); description, category, visibility and custom thumbnail stay with Fase 04, which also adds title editing. Rationale: resolves AMB-1 of the Phase 03 validation (the fields of the pre-registered draft were unspecified).
 - 2026-12-01 — Abandoned-upload lifecycle fixed: the abort endpoint cancels the multipart upload and deletes the draft row; uploads abandoned without an abort lose their parts through the `AbortIncompleteMultipartUpload` lifecycle rule and their draft rows stay, with no scheduled cleanup in Phase 03. Rationale: resolves AMB-2 of the Phase 03 validation (the fate of the draft row was unspecified).
+- 2026-12-09 — Abandoned-upload cleanup mechanism changed for the local server: MinIO does not support the `AbortIncompleteMultipartUpload` lifecycle action through `PutBucketLifecycle` (documented in its S3 API compatibility page and confirmed against the Compose server, which answers `400 InvalidArgument`), so the application no longer sends a lifecycle rule at bootstrap. Locally, parts of abandoned uploads are discarded by MinIO's own stale-upload cleanup, set to 7 days through `MINIO_API_STALE_UPLOADS_EXPIRY` in `compose.yaml`. On AWS S3 the `AbortIncompleteMultipartUpload` rule is bucket configuration provisioned outside the application and documented in the README. Draft rows still stay, as before. Rationale: found while implementing SI-03.3; the decided mechanism cannot run on the server decided in TD-01.
 
 ### phase-03-videos/TD-06
 
@@ -389,7 +390,7 @@ _Source: `testing-guide-nestjs-project` Skill — §3 Feature Implementation Che
 | Service with branching + DB | Unit: branch logic (mock repo) + Integration: DB contract |
 | Service with DB only (no branching) | Integration: DB contract |
 | Service with configured lib (JWT, cache) | Unit: real lib with test config |
-| Service with side-effect dep (email, storage) | Integration: real capture service (Mailpit) or local adapter |
+| Service with side-effect dep (email, storage) | Integration: real Compose service (Mailpit for email, S3-compatible server for storage) |
 | Module with configured imports | Unit: compilation test |
 | Controller | E2E only — do NOT write unit tests |
 | DTO | E2E: one validation wiring test per endpoint |
