@@ -4,8 +4,8 @@ name: phase-03-videos
 status: clean
 issue_count: 0
 sources_mtime:
-  docs/phases/phase-03-videos/context.md: "2026-12-09T22:11:47-03:00"
-  docs/decisions/technical-decisions-phase-03-videos.md: "2026-12-09T22:10:10-03:00"
+  docs/phases/phase-03-videos/context.md: "2026-12-12T15:33:47-03:00"
+  docs/decisions/technical-decisions-phase-03-videos.md: "2026-12-12T15:32:25-03:00"
 issues:
   - id: IC-1
     status: resolved
@@ -99,6 +99,10 @@ issues:
     status: resolved
     summary: "TD-18 pending — Test Strategy for Storage, Queue and FFmpeg"
     resolved_by: phase-03-videos/TD-18
+  - id: AMB-5
+    status: resolved
+    summary: "Draft whose multipart upload storage already discarded: upload operations"
+    resolved_by: phase-03-videos/TD-05
 ---
 
 # phase-03-videos — Validation
@@ -158,3 +162,4 @@ _None._
 - **OQ-18** _(resolved_by phase-03-videos/TD-18)_ — TD-18 pending — Test Strategy for Storage, Queue and FFmpeg. Decided: A (real Compose services).
 - **IC-1** _(resolved_by phase-03-videos/TD-18)_ — TD-18 real Compose services vs testing guide's local-adapter storage strategy. Resolution: revising the storage section of the testing guide is a separate task outside Phase 03 and must land before `/implement` of this phase. Recorded as a Revisions entry on TD-18.
 - **AMB-4** _(resolved_by phase-03-videos/TD-06)_ — Upload limits: max size, part size and content-type allowlist unconfirmed. Clarification: maximum size 10 GiB (10,737,418,240 bytes), fixed part size 64 MiB (160 parts at the maximum), allowlist `video/mp4` and `video/webm`. Recorded as a Revisions entry on TD-06.
+- **AMB-5** _(resolved_by phase-03-videos/TD-05)_ — Draft whose multipart upload storage already discarded: upload operations. Clarification: the current behavior stays — listing the uploaded parts answers `409 UPLOAD_NOT_IN_PROGRESS`, completing answers `422 INVALID_UPLOAD_PARTS`, issuing part URLs signs them without consulting storage, and the abort endpoint deletes the draft row; the draft is not resumed with a new multipart upload. Recorded as a Revisions entry on TD-05.

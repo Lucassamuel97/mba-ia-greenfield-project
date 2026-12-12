@@ -17,7 +17,7 @@ libs:
     context7_id: "/nestjs/bull"
     fetched_at: "2026-12-01T18:12:10-03:00"
 sources_mtime:
-  docs/decisions/technical-decisions-phase-03-videos.md: "2026-12-09T22:10:10-03:00"
+  docs/decisions/technical-decisions-phase-03-videos.md: "2026-12-12T15:32:25-03:00"
 ---
 
 # Library References

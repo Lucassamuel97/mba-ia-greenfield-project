@@ -688,7 +688,7 @@ Assina URLs de `UploadPart` para as partes pedidas. As URLs são assinadas com o
 
 **Error responses:**
 - 404 VIDEO_NOT_FOUND: quando não existe vídeo com esse `public_id` ou ele pertence a outro canal
-- 409 UPLOAD_NOT_IN_PROGRESS: quando o vídeo não está em `draft`
+- 409 UPLOAD_NOT_IN_PROGRESS: quando o vídeo não está em `draft`. Um rascunho cujo multipart upload o storage já descartou ainda recebe as URLs: a assinatura não consulta o storage, o `PUT` falha no storage e a listagem de partes responde `409` (`phase-03-videos/TD-05`, revisão de 2026-12-12)
 - 422 INVALID_UPLOAD_PARTS: quando algum número de parte está fora do intervalo de 1 a `part_count`
 - 400 validation error: quando o corpo da requisição falha na validação de schema
 - 401: quando o access token está ausente ou inválido
@@ -735,7 +735,7 @@ Conclui o multipart upload, grava o tamanho real, muda o status para `processing
 **Error responses:**
 - 404 VIDEO_NOT_FOUND: quando não existe vídeo com esse `public_id` ou ele pertence a outro canal
 - 422 VIDEO_TOO_LARGE: quando o tamanho real armazenado excede 10 GiB; o multipart upload é abortado e o rascunho é apagado
-- 422 INVALID_UPLOAD_PARTS: quando o storage rejeita a lista de partes (parte inexistente, `etag` divergente ou ordem inválida)
+- 422 INVALID_UPLOAD_PARTS: quando o storage rejeita a lista de partes (parte inexistente, `etag` divergente ou ordem inválida), ou quando o vídeo continua em `draft` e o storage já descartou o multipart upload, sem objeto montado (`phase-03-videos/TD-05`, revisão de 2026-12-12)
 - 400 validation error: quando o corpo da requisição falha na validação de schema
 - 401: quando o access token está ausente ou inválido
 
@@ -752,7 +752,7 @@ Cancela o upload em andamento: aborta o multipart upload no storage e apaga o ra
 
 **Error responses:**
 - 404 VIDEO_NOT_FOUND: quando não existe vídeo com esse `public_id` ou ele pertence a outro canal
-- 409 UPLOAD_NOT_IN_PROGRESS: quando o vídeo não está em `draft`
+- 409 UPLOAD_NOT_IN_PROGRESS: quando o vídeo não está em `draft`. Um rascunho cujo multipart upload o storage já descartou é cancelado normalmente: o rascunho é apagado e a resposta é `204` (`phase-03-videos/TD-05`, revisão de 2026-12-12)
 - 401: quando o access token está ausente ou inválido
 
 ---
@@ -839,7 +839,7 @@ O campo `error` carrega o código de domínio do catálogo. Em erros de validaç
 | UNSUPPORTED_VIDEO_TYPE | 422 | Video content type is not supported | `POST /videos` com `content_type` fora de `video/mp4` e `video/webm` |
 | VIDEO_TOO_LARGE | 422 | Video exceeds the maximum allowed size | `POST /videos` com `size_bytes` acima de 10 GiB; `POST /videos/:publicId/upload/complete` quando o tamanho real armazenado excede 10 GiB |
 | UPLOAD_NOT_IN_PROGRESS | 409 | Video upload is not in progress | `POST /videos/:publicId/upload/part-urls`, `GET /videos/:publicId/upload/parts` ou `DELETE /videos/:publicId/upload` quando o vídeo não está em `draft`; `GET /videos/:publicId/upload/parts` também quando o vídeo está em `draft` mas o storage já descartou o multipart upload |
-| INVALID_UPLOAD_PARTS | 422 | Upload parts are invalid | `POST /videos/:publicId/upload/part-urls` com número de parte fora de 1 a `part_count`; `POST /videos/:publicId/upload/complete` quando o storage rejeita a lista de partes |
+| INVALID_UPLOAD_PARTS | 422 | Upload parts are invalid | `POST /videos/:publicId/upload/part-urls` com número de parte fora de 1 a `part_count`; `POST /videos/:publicId/upload/complete` quando o storage rejeita a lista de partes, ou quando o vídeo continua em `draft` e o storage já descartou o multipart upload |
 | VIDEO_NOT_READY | 409 | Video is not ready | `GET /videos/:publicId/playback-url` ou `GET /videos/:publicId/download-url` quando o vídeo não está em `ready` |
 
 As falhas de processamento não são erros HTTP: ficam registradas em `videos.failure_reason` e aparecem no campo `failure_reason` da representação do vídeo (ver `### Events/Messages`).
